@@ -1,0 +1,41 @@
+# GV100 PCIe fork — current checkpoint
+
+**Checkpoint C000 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint.
+
+## Resume here (including fresh chats)
+
+Read root AGENTS.md, this file, BASELINE.md, REPRODUCE.md, docs/KERNEL_COMPAT.md and the relevant upstream HANDOFF.md sections, then inspect current branch history/diff against the base. Root AGENTS describes a different eight-GPU machine and REA MCP environment. Do NOT assume its BDFs, credentials, paths, permissions, reboot policy or hardware apply to our single V100 PCIe. Preserve applicable exact-logic and validation discipline. No direct access to the physical VM or upstream REA MCP is established; use repository reports, source, offline tests and operator-provided evidence. Do not pretend to have executed hardware or REA tools.
+
+Goal: upstream-compatible robust support for Tesla V100 PCIe, initially 32 GB (10de:1db6/10de:124a). Work in small reviewable commits; keep upstream master untouched. Prefer board-specific discovery rather than globally replacing SXM2 constants. Defaults safe, no overclock or unrestricted power. Retain ECC and stock package compatibility. All logs in public repo must be sanitized: no private IPs, hostnames, tokens, credentials, private signing keys, proprietary blobs, or raw dumps. Preserve upstream attribution; check applicable per-file/project license and redistribution rights before release packaging. Do not publish extracted firmware.
+
+## Current live state and evidence
+
+The physical GPU has recovered under stock 580.178.04 after a full VM Stop → Start. Last confirmed action: stock managed test passed with NInfer and its two helpers stopped; service restart was instructed, not confirmed. The fork contains a new regression workload, not yet compiled/run. All prior physical outcomes are in BASELINE.md; procedure and lessons are in REPRODUCE.md. No need to re-run established passing checks until a relevant change requires regression validation. Record actual new results, never assume.
+
+## Work queue and exit gates
+
+| ID | Priority | Status | Exit criterion |
+|---|---|---|---|
+| UVM-01 | P0 | Open | Root-cause external map tracker hang; bounded explicit/managed tests on both stacks, correct results, no new hangs |
+| PWR-01 | P0 | Open | Real board identification/limits and independently verified 250 W hardware enforcement on tested PCIe SKU |
+| PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
+| THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
+| ABI-01 | P1 | Local workaround passed | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
+| INST-01 | P1 | Open | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
+| REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
+| NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
+| CUDA-02 | P1 | Blocked by safety | cuBLAS/SM70 tensor validation and NInfer correctness/stability, then comparison |
+| CLK-01 | P2 | Blocked | Verified runtime clock/voltage control, stock defaults, optional HBM2 OC only after prior safety gates |
+| REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
+
+## Next engineering task (UVM-01)
+
+Read reports/gv100-page-root.txt (existing exact completion/submission findings), analysis/closed-driver-580/uvm.md, HANDOFF.md stock UVM add_gpu notes, kernel-open/uvm_bridge/uvm_bridge.c, src/nvidia/src/uvm/interface_dispatch.rs and actual backing kernel handlers. Trace the stock external allocation mapping from uvm_page_table_range_vec_init through tracker/channel enqueue, CE pushbuffer, page-table mapping, semaphore and CPU visibility. Identify which previously verified stock register test does/does not exercise the failing path. Compare actual channel/PTE/GPFIFO semantics, ownership and memory ordering, not just symbol CRCs. Establish source-backed hypothesis before code. Design offline reproduction or a bounded diagnostic with clear failure markers; do not return fake completion or suppress wait. Request physical test only when useful, with explicit recovery plan. Do not repeat unchanged known-hanging workload.
+
+In parallel, audit PWR-01/02 source references in BASELINE.md. Separate board profile, policy reporting, sensor discovery and physical enforcement. No change to power/voltage registers based on guessed I2C locations. No stress/benchmark until PWR/THERM gates satisfied.
+
+## Checkpoint contract
+
+Before any hardware test and at end of every coherent change/session, update STATUS.md (latest) and append immutable dated docs/gv100-pcie/checkpoints/CNNN.md for substantial milestones. Each checkpoint includes parent/tested commit(s), files changed, hypotheses vs confirmed facts, exact commands and outputs or sanitized evidence paths, test environment, validation results including failures/not-run, blockers, current hardware/stock/service state (or unknown), rollback instructions, next step and acceptance criterion. Never claim unrun tests pass. Keep baseline immutable; record corrections in new checkpoints. Commit checkpoint before asking operator to test; then record results in a follow-up commit. Use git history to recover if chat context disappears.
+
+A new chat can start with: "Continue kotaru34/nvdriver branch gv100-pcie-support. Read AGENTS.md, docs/gv100-pcie/STATUS.md and linked baseline/runbook/checkpoints, inspect recent git history. Resume next open task without repeating verified experiments; do not touch hardware without operator approval. Update checkpoint after work."
