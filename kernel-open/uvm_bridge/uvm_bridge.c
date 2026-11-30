@@ -15,6 +15,7 @@
 #include <linux/workqueue.h>
 
 #include "nv_uvm_abi.h"
+#include "nv_uvm_channel_diag.h"
 
 /* Imported from nvidia_rs.ko (all 76 Rust UVM interface handlers). */
 extern u32 nv_rs_uvm_iface_register_uvm_callbacks(size_t ops_cookie);
@@ -131,6 +132,7 @@ struct nv_rs_bridge_mem {
 
 struct nv_rs_bridge_chan {
 	bool used;
+	struct nv_rs_uvm_diag_identity diag;
 	u64 handle;
 	u32 work_submit;
 	NvNotification error_notifier;
@@ -147,6 +149,55 @@ static struct nv_rs_bridge_handle_gpu g_bridge_vas[NV_RS_BRIDGE_MAX_VAS];
 static struct nv_rs_bridge_handle_gpu g_bridge_tsgs[NV_RS_BRIDGE_MAX_TSGS];
 static struct nv_rs_bridge_mem g_bridge_mems[NV_RS_BRIDGE_MAX_MEM_ALLOCS];
 static struct nv_rs_bridge_chan g_bridge_chans[NV_RS_BRIDGE_MAX_CHANNELS];
+static u64 g_bridge_diag_generation;
+
+/* Debug-only, read-only view of existing CPU allocations. The trylock makes
+ * contention explicit instead of waiting behind a stuck bridge caller.
+ * GET and PUT are independent observations, never a completion assertion. */
+static int bridge_channel_snapshot_get(char *buf, const struct kernel_param *kp)
+{
+	unsigned int i, total = 0, shown = 0, invalid = 0;
+	size_t len = 0;
+
+	(void)kp;
+	if (!mutex_trylock(&g_bridge_lock))
+		return -EAGAIN;
+	for (i = 0; i < NV_RS_BRIDGE_MAX_CHANNELS; i++) {
+		const struct nv_rs_bridge_chan *bc = &g_bridge_chans[i];
+		int n;
+
+		if (!bc->used)
+			continue;
+		total++;
+		if (shown >= NV_RS_UVM_DIAG_MAX_ROWS)
+			continue;
+		/* Reserve room for summary even if a future row grows. */
+		if (len >= PAGE_SIZE - 128)
+			continue;
+		n = nv_rs_uvm_diag_line(buf + len, PAGE_SIZE - 128 - len,
+				       i, &bc->diag, bc->userd_cpu, bc->userd_size,
+				       READ_ONCE(bc->error_notifier.status));
+		if (n < 0) {
+			invalid++;
+			continue;
+		}
+		len += n;
+		shown++;
+	}
+	mutex_unlock(&g_bridge_lock);
+	len += scnprintf(buf + len, PAGE_SIZE - len,
+			 "total=%u shown=%u omitted=%u invalid=%u completion=unknown\n",
+			 total, shown, total - shown, invalid);
+	return (int)len;
+}
+
+static const struct kernel_param_ops bridge_channel_snapshot_ops = {
+	.get = bridge_channel_snapshot_get,
+};
+module_param_cb(debug_channel_snapshot, &bridge_channel_snapshot_ops, NULL, 0400);
+MODULE_PARM_DESC(debug_channel_snapshot,
+		 "Read-only CPU USERD counters and notifier metadata; not proof of GPU completion");
+
 
 static atomic_t g_pbdma_poll_active = ATOMIC_INIT(0);
 static struct UvmOpsUvmEvents g_uvm_ops;
@@ -377,7 +428,8 @@ static void bridge_mem_remove(u64 va_space, u64 gpu_va)
 }
 
 static struct nv_rs_bridge_chan *bridge_chan_alloc(u64 handle, void *userd_cpu, size_t userd_size,
-						   void *gpfifo_cpu, size_t gpfifo_size)
+						   void *gpfifo_cpu, size_t gpfifo_size,
+						   u32 runlist, u32 chid, bool mmio_doorbell)
 {
 	int i;
 
@@ -387,6 +439,10 @@ static struct nv_rs_bridge_chan *bridge_chan_alloc(u64 handle, void *userd_cpu, 
 			memset(&g_bridge_chans[i], 0, sizeof(g_bridge_chans[i]));
 			g_bridge_chans[i].used = true;
 			g_bridge_chans[i].handle = handle;
+			g_bridge_chans[i].diag.generation = ++g_bridge_diag_generation;
+			g_bridge_chans[i].diag.runlist = runlist;
+			g_bridge_chans[i].diag.chid = chid;
+			g_bridge_chans[i].diag.mmio_doorbell = mmio_doorbell;
 			g_bridge_chans[i].userd_cpu = userd_cpu;
 			g_bridge_chans[i].userd_size = userd_size;
 			g_bridge_chans[i].gpfifo_cpu = gpfifo_cpu;
@@ -883,7 +939,8 @@ NV_STATUS nvUvmInterfaceChannelAllocate(const uvmGpuTsgHandle tsg,
 		free_pages_exact(gpfifo_cpu, gpfifo_sz);
 		return st;
 	}
-	bc = bridge_chan_alloc(h, userd_cpu, userd_sz, gpfifo_cpu, gpfifo_sz);
+	bc = bridge_chan_alloc(h, userd_cpu, userd_sz, gpfifo_cpu, gpfifo_sz,
+			       hw_runlist, hw_chid, bar0_vaddr != 0);
 	if (!bc) {
 		(void)nv_rs_uvm_iface_channel_destroy(h);
 		free_pages_exact(userd_cpu, userd_sz);
@@ -892,8 +949,8 @@ NV_STATUS nvUvmInterfaceChannelAllocate(const uvmGpuTsgHandle tsg,
 	}
 	*channel = (uvmGpuChannelHandle)u2h(h);
 	memset(channelInfo, 0, sizeof(*channelInfo));
-	channelInfo->gpGet = (volatile unsigned *)((u8 *)userd_cpu + 0x88);
-	channelInfo->gpPut = (volatile unsigned *)((u8 *)userd_cpu + 0x8c);
+	channelInfo->gpGet = (volatile unsigned *)((u8 *)userd_cpu + NV_RS_UVM_USERD_GET_OFFSET);
+	channelInfo->gpPut = (volatile unsigned *)((u8 *)userd_cpu + NV_RS_UVM_USERD_PUT_OFFSET);
 	channelInfo->gpFifoEntries = (UvmGpuPointer *)gpfifo_cpu;
 	channelInfo->numGpFifoEntries = allocParams->numGpFifoEntries;
 	channelInfo->channelClassNum = 0xc36fU; /* VOLTA_CHANNEL_GPFIFO_A */

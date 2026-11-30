@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C006 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C007 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C007: [checkpoint](checkpoints/C007.md), [channel diagnostic](UVM-01-CHANNEL-DIAG.md), [power audit](PWR-01-AUDIT.md). Read-only CPU USERD snapshot implemented, host fixture and minimal kernel getter build pass; full bridge build/ABI/gate pending. No new hardware run authorized. Use exact CE/GPFIFO/root evidence and reviewed diagnostic experiment plan; power-policy contradictions and SXM2 calibration gaps now anchored. No changes to electrical policy.
 
 C006: [checkpoint](checkpoints/C006.md), [stock fault path](UVM-01-FAULT-PATH.md), [installation preflight](INSTALL-PREFLIGHT.md). Real Noble parser counts and control CRC match C000; no repeat needed. Stock non-replayable fault bridge drops packets/returns zero or OK; exact ownership/CE failure investigation remains P0. Read-only preflight added, 6/6 synthetic groups; real pack/stage pending. Full validate_all includes module load (empty target), requires isolation and approval, not an offline-only gate.
 
