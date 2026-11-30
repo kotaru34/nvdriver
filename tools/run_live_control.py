@@ -2,8 +2,15 @@
 """Load only the isolated empty-target control module and record actual exits."""
 from pathlib import Path
 import subprocess,json,hashlib,os
+from gv100_pcie_live_preflight import preflight
 R=Path(__file__).resolve().parent.parent
 if os.geteuid()!=0:raise SystemExit('Run with sudo; test node is root-only')
+# Fork policy: never load this test module on an NVIDIA-equipped machine.
+# Passing these prerequisites does not establish disposable VM isolation.
+prerequisites=preflight()
+if not prerequisites['passed']:
+ print(json.dumps(prerequisites,indent=2))
+ raise SystemExit('Refusing live test: isolated prerequisites failed')
 module=R/'kernel-open/nvidia_rs.ko';module_sys=Path('/sys/module/nvidia_rs')
 if module_sys.exists():raise SystemExit('Refusing to replace an already loaded module')
 def bindings():
@@ -15,7 +22,7 @@ def bindings():
   except OSError:pass
  return d
 before=bindings();runs=[];loaded=False;failure=None
-report={'scope':'Live isolated control tests with empty pci_target. No GPU binding or DMA activation.','module_sha256':hashlib.sha256(module.read_bytes()).hexdigest(),'pci_before':before}
+report={'scope':'Live isolated control tests with empty pci_target. No GPU binding or DMA activation.','module_sha256':hashlib.sha256(module.read_bytes()).hexdigest(),'preflight':prerequisites,'pci_before':before}
 try:
  r=subprocess.run(['insmod',str(module),'pci_target='],capture_output=True,text=True,timeout=30);runs.append({'command':'insmod','exit_code':r.returncode,'stderr':r.stderr});r.check_returncode();loaded=True
  report['pci_target']=(module_sys/'parameters/pci_target').read_text().strip();assert report['pci_target']==''
