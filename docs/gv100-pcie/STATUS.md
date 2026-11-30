@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C009 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C010 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C010: [checkpoint](checkpoints/C010.md). Generated UTS_RELEASE correct; old main Module.symvers missing/empty; target object pass retained. UVM gate now checks actual binary export CRCs against sidecars, synthetic Kbuild integration eight checks pass, deliberate binary-only CRC corruption fails. Fresh compile-only main build in detached worktree needed, then full bridge ABI gate. No new driver source changes or hardware approval.
 
 C009: [checkpoint](checkpoints/C009.md). Actual C007 bridge object compile on Ubuntu 6.8.0-147-generic passed; all four source hashes independently matched. New optional --verify-abi full isolated build/check route synthetic-tested, target full link and CRC pending retained exact main artifacts. Kbuild release 6.8.12 vs headers directory needs actual UTS_RELEASE/vermagic comparison. No hardware run.
 

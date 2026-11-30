@@ -5,7 +5,8 @@ Checks:
 1. Every undefined symbol in stock nvidia-uvm.ko that is provided by stock nvidia.ko
    (all 76 nvUvmInterface* symbols) is exported by kernel-open/uvm_bridge/nvidia_rs_uvm_bridge.ko.
 2. Every CONFIG_MODVERSIONS CRC in stock nvidia-uvm.ko matches nvidia_rs_uvm_bridge.ko's
-   Module.symvers 76/76 (so stock nvidia-uvm.ko loads cleanly without --force).
+   Module.symvers 76/76; provider binaries are independently checked against
+   the sidecar CRC tables. This is not a module-load guarantee.
 3. Every nv_rs_uvm_iface_* symbol imported by nvidia_rs_uvm_bridge.ko is defined in
    kernel-open/nvidia/nv-rust.o_binary and exported by kernel-open/nvidia_rs.ko with
    matching CRC (76/76).
@@ -15,6 +16,7 @@ Checks:
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -52,6 +54,57 @@ def parse_elf_symbols(path: Path) -> tuple[set[str], set[str]]:
 
 
 
+def read_export_crcs(path: Path) -> tuple[set[str], dict[str, str]]:
+    """Inspect unstripped x86-64 ET_REL provider exports, not a sidecar table.
+
+    Linux 6.8+ native module builds emit __ksymtab[_gpl] and
+    __kcrctab[_gpl] with per-symbol labels. Unsupported layouts fail closed.
+    """
+    data = path.read_bytes()
+    if data[:6] != b'\x7fELF\x02\x01' or data[16:20] != b'\x01\x00\x3e\x00':
+        raise ModversionError('expected little-endian x86-64 relocatable provider')
+    sections = {}
+    for line in run('readelf', '-SW', str(path)).splitlines():
+        m = re.match(r'^\s*\[\s*(\d+)\]\s+(\S+)\s+(\S+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+', line)
+        if m:
+            idx, name, kind, addr, off, size = m.groups()
+            sections[idx] = (name, kind, int(addr, 16), int(off, 16), int(size, 16))
+    exports, crcs = {}, {}
+    crc_sections = {'__kcrctab', '__kcrctab_gpl'}
+    if any(name in {p + sec for p in ('.rel', '.rela') for sec in crc_sections} and size
+           for name, _, _, _, size in sections.values()):
+        raise ModversionError('relocated export CRC table is unsupported')
+    for line in run('readelf', '-sW', str(path)).splitlines():
+        fields = line.split()
+        if len(fields) != 8 or not fields[0].endswith(':') or fields[3] == 'SECTION':
+            continue
+        label = fields[7]
+        if not label.startswith(('__ksymtab_', '__crc_')):
+            continue
+        prefix = '__ksymtab_' if label.startswith('__ksymtab_') else '__crc_'
+        symbol = label[len(prefix):]
+        sec = sections.get(fields[6])
+        valid = {'__ksymtab', '__ksymtab_gpl'} if prefix == '__ksymtab_' else crc_sections
+        if sec is None or sec[0] not in valid or sec[1] != 'PROGBITS' or sec[2] != 0:
+            raise ModversionError(f'unsupported export label layout: {label}')
+        name, _, _, off, size = sec
+        value = int(fields[1], 16)
+        width = 4 if prefix == '__crc_' else 1
+        if value % 4 or value + width > size or off + size > len(data):
+            raise ModversionError(f'invalid export label bounds: {label}')
+        dest = exports if prefix == '__ksymtab_' else crcs
+        if symbol in dest:
+            raise ModversionError(f'duplicate export label: {label}')
+        dest[symbol] = name if prefix == '__ksymtab_' else (
+            name, f'0x{int.from_bytes(data[off + value:off + value + 4], "little"):08x}')
+    if not exports or set(exports) != set(crcs):
+        raise ModversionError('missing or inconsistent provider export/CRC labels')
+    if any(exports[symbol].replace('__ksymtab', '__kcrctab') != crcs[symbol][0]
+           for symbol in exports):
+        raise ModversionError('export and CRC license sections disagree')
+    return set(exports), {symbol: entry[1] for symbol, entry in crcs.items()}
+
+
 def main() -> int:
     for p in (RUST_OBJ, NVIDIA_RS_KO, NVIDIA_RS_SYMVERS, BRIDGE_KO, BRIDGE_SYMVERS):
         if not p.exists():
@@ -72,21 +125,33 @@ def main() -> int:
 
     nv_rs_symvers = parse_symvers(NVIDIA_RS_SYMVERS)
     rust_def, _ = parse_elf_symbols(RUST_OBJ)
+    main_def, _ = parse_elf_symbols(NVIDIA_RS_KO)
+    bridge_exports, bridge_export_crcs = read_export_crcs(BRIDGE_KO)
+    main_exports, main_export_crcs = read_export_crcs(NVIDIA_RS_KO)
+    bridge_table_mismatches = compare_crcs(
+        required_uvm_syms, bridge_export_crcs, bridge_symvers, "binary_crc", "symvers_crc"
+    )
 
-    missing_bridge_exports = [s for s in required_uvm_syms if s not in bridge_symvers or s not in bridge_def]
+    missing_bridge_exports = [s for s in required_uvm_syms if s not in bridge_symvers or s not in bridge_def or s not in bridge_exports]
     crc_mismatches = compare_crcs(
         required_uvm_syms, stock_uvm_crcs, bridge_symvers, "stock_crc", "bridge_crc"
     )
 
     bridge_nv_rs_imports = sorted(s for s in bridge_und if s.startswith("nv_rs_uvm_iface_"))
     missing_rust_defs = [s for s in bridge_nv_rs_imports if s not in rust_def]
-    missing_nv_rs_exports = [s for s in bridge_nv_rs_imports if s not in nv_rs_symvers]
+    missing_nv_rs_exports = [s for s in bridge_nv_rs_imports if s not in nv_rs_symvers or s not in main_exports or s not in main_def]
     bridge_to_nv_rs_crc_mismatches = compare_crcs(
         bridge_nv_rs_imports, bridge_modvers, nv_rs_symvers, "bridge_crc", "nv_rs_crc"
     )
-    nv_rs_direct_uvm_collisions = sorted(s for s in nv_rs_symvers if s.startswith("nvUvmInterface"))
+    main_table_mismatches = compare_crcs(
+        bridge_nv_rs_imports, main_export_crcs, nv_rs_symvers, "binary_crc", "symvers_crc"
+    )
+    nv_rs_direct_uvm_collisions = sorted(s for s in set(nv_rs_symvers) | main_exports
+                                        if s.startswith("nvUvmInterface"))
 
     checks = {
+        "bridge_binary_export_crcs_match_symvers": not bridge_table_mismatches,
+        "main_binary_export_crcs_match_symvers": not main_table_mismatches,
         "stock_uvm_required_symbol_count_76": len(required_uvm_syms) == 76,
         "all_stock_uvm_symbols_exported_by_bridge": len(missing_bridge_exports) == 0,
         "all_stock_uvm_modversions_crcs_match": len(crc_mismatches) == 0,
@@ -109,6 +174,8 @@ def main() -> int:
         "exact_crc_match_count": len(required_uvm_syms) - len(crc_mismatches),
         "rust_ffi_backing_count": len(bridge_nv_rs_imports),
         "checks": checks,
+        "bridge_binary_export_crc_mismatches": bridge_table_mismatches,
+        "main_binary_export_crc_mismatches": main_table_mismatches,
         "missing_bridge_exports": missing_bridge_exports,
         "crc_mismatches": crc_mismatches,
         "missing_rust_defs": missing_rust_defs,
@@ -131,6 +198,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (ModversionError, OSError) as exc:
+    except (ModversionError, OSError, subprocess.SubprocessError) as exc:
         print(f"ERROR: cannot verify module CRCs: {exc}", file=sys.stderr)
         raise SystemExit(2)
