@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C029 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C030 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C030: [checkpoint](checkpoints/C030.md), [physical/virtual parameter contract](UVM-01-ALLOC-PARAMS.md). Actual C029 collector archive verified; three original helper bodies analyzed, physical allocator _nv046773rm resolved; extra proprietary physical-handle bookkeeping found. New lower wrapper oracle 448+56 expected, syntax/CLI only, target pending. No runtime patch or hardware action.
 
 C029: [checkpoint](checkpoints/C029.md), [runtime ownership integration](UVM-01-RUNTIME-OWNERSHIP.md). Actual original wrapper oracle 456/456 PASS in isolated Python environment; no physical allocation or quiescence proof. Ordinary RM map_video is userspace BAR1 offset, not UVM kernel mapping lease. Bounded three-function ELF evidence collector, 3/3 local fixtures; target collection pending. No driver change or repeated tests.
 
