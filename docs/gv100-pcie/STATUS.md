@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C024 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C025 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -10,7 +10,7 @@ Goal: upstream-compatible robust support for Tesla V100 PCIe, initially 32 GB (1
 
 ## Current live state and evidence
 
-The physical GPU has recovered under stock 580.178.04 after a full VM Stop → Start. Last confirmed action: stock managed test passed with NInfer and its two helpers stopped; service restart was instructed, not confirmed. The fork regression SM70 smoke compiled at C023; C024 records exact source/binary hashes; not executed. C021 executed compat32 and all empty-target software controls successfully in nested KVM (C022 evidence); main hash matches C011. Cumulative 30/30 via alternate route, not one original full validation run or physical GPU parity. All prior physical outcomes are in BASELINE.md; procedure and lessons are in REPRODUCE.md. No need to re-run established passing checks until a relevant change requires regression validation. Record actual new results, never assume.
+The physical GPU has recovered under stock 580.178.04 after a full VM Stop → Start. Last confirmed action: stock managed test passed with NInfer and its two helpers stopped; service restart was instructed, not confirmed. The fork regression SM70 smoke compiled at C023; C024 records exact source/binary hashes; C025 confirms both SM70 cubins; not executed. C025 real pinned firmware preflight 6/6 PASS. C021 executed compat32 and all empty-target software controls successfully in nested KVM (C022 evidence); main hash matches C011. Cumulative 30/30 via alternate route, not one original full validation run or physical GPU parity. All prior physical outcomes are in BASELINE.md; procedure and lessons are in REPRODUCE.md. No need to re-run established passing checks until a relevant change requires regression validation. Record actual new results, never assume.
 
 ## Work queue and exit gates
 
@@ -21,7 +21,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
 | THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
 | ABI-01 | P1 | PASS (scoped static ABI; UVM 8/8, modeset 13/13) | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
-| INST-01 | P1 | Read-only artifact preflight implemented; real check pending | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
+| INST-01 | P1 | Firmware 6/6 PASS; signed stage/MOK and rollback pending | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
 | REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
 | NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
 | CUDA-02 | P1 | Blocked by safety | cuBLAS/SM70 tensor validation and NInfer correctness/stability, then comparison |
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C025: [checkpoint](checkpoints/C025.md), [allocator audit](UVM-01-ALLOCATOR.md). Actual SM70 cubins 2/2 and firmware 6/6 PASS. Public stock allocator, dummy BAR1 retain/release requirement and saved _nv028267rm status checks anchored; missing original allocator/destructor binary body evidence. No runtime patch or hardware experiment. Continue targeted local static analysis, not repeated validation.
 
 C024: [checkpoint](checkpoints/C024.md), [stock channel placement/correlation](UVM-01-CHANNEL-PLACEMENT.md). SM70 smoke compilation accepted; no execution. Exact stock GPFIFO/GPPUT placement and Volta ESCHED 40-bit limit differ from fork unconditional sysmem; actual failure cause unknown. Offline tracker-to-C007 snapshot correlation, 7/7 fixtures. Cumulative 30/30 and scoped ABI unchanged. Continue exact allocator/descriptor analysis; optional read-only cubin and firmware preflight; no physical action.
 
