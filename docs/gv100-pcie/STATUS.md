@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C007 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C008 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C008: [checkpoint](checkpoints/C008.md), [isolated compile](UVM-01-COMPILE.md), [InfoROM cache audit](PWR-01-INFOROM.md). Compile-only helper validated on real headers with synthetic fixtures; actual target bridge object build pending operator result. GpuProps cache discards decoded PWR; exact original board acquisition and semantic policy proof needed. No new kernel logic or power changes.
 
 C007: [checkpoint](checkpoints/C007.md), [channel diagnostic](UVM-01-CHANNEL-DIAG.md), [power audit](PWR-01-AUDIT.md). Read-only CPU USERD snapshot implemented, host fixture and minimal kernel getter build pass; full bridge build/ABI/gate pending. No new hardware run authorized. Use exact CE/GPFIFO/root evidence and reviewed diagnostic experiment plan; power-policy contradictions and SXM2 calibration gaps now anchored. No changes to electrical policy.
 
