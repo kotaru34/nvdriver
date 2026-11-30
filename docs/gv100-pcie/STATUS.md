@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C005 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C006 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -20,8 +20,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | PWR-01 | P0 | Open | Real board identification/limits and independently verified 250 W hardware enforcement on tested PCIe SKU |
 | PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
 | THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
-| ABI-01 | P1 | Parser implemented; real regression pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
-| INST-01 | P1 | Open | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
+| ABI-01 | P1 | Real stock parser smoke passed; bridge check pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
+| INST-01 | P1 | Read-only artifact preflight implemented; real check pending | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
 | REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
 | NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
 | CUDA-02 | P1 | Blocked by safety | cuBLAS/SM70 tensor validation and NInfer correctness/stability, then comparison |
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C006: [checkpoint](checkpoints/C006.md), [stock fault path](UVM-01-FAULT-PATH.md), [installation preflight](INSTALL-PREFLIGHT.md). Real Noble parser counts and control CRC match C000; no repeat needed. Stock non-replayable fault bridge drops packets/returns zero or OK; exact ownership/CE failure investigation remains P0. Read-only preflight added, 6/6 synthetic groups; real pack/stage pending. Full validate_all includes module load (empty target), requires isolation and approval, not an offline-only gate.
 
 C005: [checkpoint](checkpoints/C005.md) and [lock/ownership audit](UVM-01-LOCKS.md). Distinct RM and UVM lock domains access LIVE_ENGINES; native fault worker is stopped when stock UVM takes fault ownership. Confirm actual stock-UVM fatal path and serialization/lifetime before runtime patch. Parallel ABI checks now fail closed on absent/conflicting CRCs and compare each consumer separately, 11/11 offline groups pass. Stock-only real parser check pending; no GPU action required.
 

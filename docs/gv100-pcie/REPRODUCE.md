@@ -8,7 +8,7 @@ Proxmox disk-only snapshot (vmstate=0) while VM stopped, with EFI variables incl
 
 ## Build and firmware
 
-Use exact commit 4472b75ccd698fb96b6a3077d283e5a18cd63610 or a specifically reviewed fork commit. Record kernel and compiler versions, commit, module hashes and test output before switching. The tested host had matching kernel headers, GCC 13.3 and Rust 1.100.0; IBT off. Use upstream Makefile and documentation. Run make modules, make uvm-bridge, make modeset-bridge; capture output. Do not run install.sh blindly. Run upstream validation offline before additional hardware testing; its full gate has not yet been reproduced on our host. For Ubuntu variable-length modversions, use the local parser approach documented in BASELINE.md, and preserve strict CRC comparisons (no --force). The original local wrapper was not committed to upstream and must be copied from the test checkout or independently reviewed before reuse.
+Use exact commit 4472b75ccd698fb96b6a3077d283e5a18cd63610 or a specifically reviewed fork commit. Record kernel and compiler versions, commit, module hashes and test output before switching. The tested host had matching kernel headers, GCC 13.3 and Rust 1.100.0; IBT off. Use upstream Makefile and documentation. Run make modules, make uvm-bridge, make modeset-bridge; capture output. Do not run install.sh blindly. Run the upstream validation gate in an isolated environment before additional hardware testing; its full gate has not yet been reproduced on our host. WARNING: validate_all.sh includes a final live empty-target insmod/rmmod test, not a pure offline step. Obtain specific approval before that step, and do not run it on the production guest just to get a pass. See INSTALL-PREFLIGHT.md. For Ubuntu variable-length modversions use the shared parser introduced in C004 and strict CRC checkers from C005; stock parser smoke passed C006, full real bridge check pending. No --force.
 
 ```sh
 python3 tools/extract_gv100_firmware.py \
@@ -18,7 +18,7 @@ sudo install -D -m 0644 target/firmware/nvidia-rs/580.178.04/gv100.fw \
   /lib/firmware/nvidia-rs/580.178.04/gv100.fw
 sha256sum /lib/firmware/nvidia-rs/580.178.04/gv100.fw
 ```
-Check both hashes against BASELINE.md for the base. Never bypass source hash check or publish the extracted pack.
+Check both hashes against BASELINE.md for the base, or use the read-only preflight in INSTALL-PREFLIGHT.md before installation. Never bypass source hash check or publish the extracted pack.
 
 ## Secure Boot
 
