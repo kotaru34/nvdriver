@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C000 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint.
+**Checkpoint C001 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C001 completed the initial live bridge source reading and confirmed several static gaps; none is proven to cause the PCIe hang. Resume from UVM-01-AUDIT.md (offline diagnostic and next gate). Prioritize retained failed PCIe logs, exact stock mapping/root/status evidence and offline fixtures; do not repeat C001 source discovery or unchanged failed workloads. The original task description below is retained for scope.
 
 Read reports/gv100-page-root.txt (existing exact completion/submission findings), analysis/closed-driver-580/uvm.md, HANDOFF.md stock UVM add_gpu notes, kernel-open/uvm_bridge/uvm_bridge.c, src/nvidia/src/uvm/interface_dispatch.rs and actual backing kernel handlers. Trace the stock external allocation mapping from uvm_page_table_range_vec_init through tracker/channel enqueue, CE pushbuffer, page-table mapping, semaphore and CPU visibility. Identify which previously verified stock register test does/does not exercise the failing path. Compare actual channel/PTE/GPFIFO semantics, ownership and memory ordering, not just symbol CRCs. Establish source-backed hypothesis before code. Design offline reproduction or a bounded diagnostic with clear failure markers; do not return fake completion or suppress wait. Request physical test only when useful, with explicit recovery plan. Do not repeat unchanged known-hanging workload.
 
