@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C010 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C011 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -20,7 +20,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | PWR-01 | P0 | Open | Real board identification/limits and independently verified 250 W hardware enforcement on tested PCIe SKU |
 | PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
 | THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
-| ABI-01 | P1 | Real stock parser smoke passed; bridge check pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
+| ABI-01 | P1 | Real stock parser and UVM bridge 8/8 passed; modeset pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
 | INST-01 | P1 | Read-only artifact preflight implemented; real check pending | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
 | REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
 | NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C011: [checkpoint](checkpoints/C011.md). Real target UVM bridge full build and 8/8 strict ABI checks passed (76/76/76). No repeat needed. Host-only validation route added (26 selected, 4 explicit skips; runner fixture 4/4, actual gate pending), native QMD header pinned and vendored. Full 30/30, PWR/THERM and hardware approval remain open.
 
 C010: [checkpoint](checkpoints/C010.md). Generated UTS_RELEASE correct; old main Module.symvers missing/empty; target object pass retained. UVM gate now checks actual binary export CRCs against sidecars, synthetic Kbuild integration eight checks pass, deliberate binary-only CRC corruption fails. Fresh compile-only main build in detached worktree needed, then full bridge ABI gate. No new driver source changes or hardware approval.
 
