@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C022 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C023 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -20,7 +20,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | PWR-01 | P0 | Open | Real board identification/limits and independently verified 250 W hardware enforcement on tested PCIe SKU |
 | PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
 | THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
-| ABI-01 | P1 | Real stock parser and UVM bridge 8/8 passed; enhanced modeset gate prepared, target pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
+| ABI-01 | P1 | PASS (scoped static ABI; UVM 8/8, modeset 13/13) | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
 | INST-01 | P1 | Read-only artifact preflight implemented; real check pending | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
 | REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
 | NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C023: [checkpoint](checkpoints/C023.md). Real modeset compile and enhanced ABI gate 13/13 PASS; ABI-01 scoped exit met. Cumulative 30/30 unchanged. UVM-01 resumed: strict offline C007 snapshot comparison, local six test groups PASS. No real snapshots yet, no driver changes or physical experiment. Next compile existing SM70 smoke only and continue exact CE/ownership analysis. No repeated passing gates.
 
 C022: [checkpoint](checkpoints/C022.md). Actual C021 empty-target nested KVM PASS, all six exits 0, clean unload, no oops, cumulative 30/30 via alternate route. Added strict modeset provider binary CRC/identity checks and compile-only route reusing retained C011 module; six helper fixtures PASS, actual modeset build and 13 checks pending. No new physical GPU action. Do not repeat unchanged validation.
 
