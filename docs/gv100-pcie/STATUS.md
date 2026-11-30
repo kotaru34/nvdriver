@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C001 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C002 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C002: read [exact stock ordering and evidence request](UVM-01-ORDERING.md) and [checkpoint](checkpoints/C002.md). The failed invocation waits for page-tree preparation BEFORE external PTE fetch/write; focus on CE progress/error notification and DMA ownership, not speculative external PTE changes. Obtain read-only current guest metadata and historical log summary if retained; no new GPU test. Continue exact stock allocation/RC source and production-connected offline fixtures.
 
 C001 completed the initial live bridge source reading and confirmed several static gaps; none is proven to cause the PCIe hang. Resume from UVM-01-AUDIT.md (offline diagnostic and next gate). Prioritize retained failed PCIe logs, exact stock mapping/root/status evidence and offline fixtures; do not repeat C001 source discovery or unchanged failed workloads. The original task description below is retained for scope.
 
