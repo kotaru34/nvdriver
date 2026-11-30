@@ -315,7 +315,13 @@ int main(void)
     CHECK(make(fd, client, hdev, hbin, 0x2081, NULL) == 0x36);
     CHECK(make(fd, client, hsub, hbin, 0x2081, NULL) == 0);
     CHECK(make(fd, client, client, hcc, 0xcb33, NULL) == 0);
-    CHECK(make(fd, client, hsub, 0, 0x208f, NULL) == 0x56);
+    /* NV20_SUBDEVICE_DIAG is implemented upstream since f002da37. NVIDIA
+     * 580.178.04 registers it under Subdevice with no allocation parameters;
+     * diagapiConstruct_IMPL initializes notifyActions and returns NV_OK. */
+    errno = 0;
+    status = make(fd, client, hsub, 0, 0x208f, NULL);
+    printf("NV_RS_VM_RMAPI_DIAG_ALLOC status=0x%08x errno=%d\n", status, errno);
+    CHECK(status == 0);
     CHECK(make(fd, client, hsub, 0x5c000027, 0x90e7, NULL) == 0);
     CHECK(make(fd, client, hsub, 0x5c000028, 0xc361, NULL) == 0);
     CHECK(make(fd, client, hsub, 0x5c000029, 0x90e6, NULL) == 0);
