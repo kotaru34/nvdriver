@@ -2,6 +2,10 @@
 
 These rules apply to every agent and subagent working in this directory. Put them in every subagent brief that could touch hardware, the original driver, or driver logic.
 
+## GV100 PCIe fork — resume point
+
+For work on the `gv100-pcie-support` branch, start with `docs/gv100-pcie/STATUS.md`, then its linked baseline, runbook and checkpoints. The original host-specific instructions below describe upstream's eight-GPU machine, not this fork's single-GPU VM. Preserve applicable safety and exact-logic validation rules, but do not assume upstream host access, device addresses or authorization. Record a durable checkpoint before hardware experiments and at session boundaries. No new hardware experiments without operator approval; no fabricated test results or telemetry. Keep upstream master unchanged.
+
 ## Docs pointer map
 
 - `docs/KERNEL_COMPAT.md` — kernel-version compat guards (read when a `kernel-open` build breaks on a removed kernel symbol or before adding a version guard).
