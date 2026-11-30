@@ -18,3 +18,5 @@ Read actual fork parent source:
 
 ## Narrow original-instruction oracle
 tools/check_gv100_uvm_allocator_binary.py uses the existing relocated ELF emulator, pinned SHA and checked symbol offsets; no GPU and no native execution of original object. Calls original predicate across 432 inputs, original release across 8 refcount/pointer branch fixtures (partial states are branch tests, not valid retain state claims), original common allocator across 16 combinations (SYS/VID, flags 0/1, success or one of 3 injected failures). Only direct leaf calls are hooked; verifies forwarding fields, return status, output publication and rollback sequence. This is intentionally a bounded wrapper test, not a model of real descriptors or proof of scheduler quiescence. No original oracle result yet; local syntax/CLI only (no Unicorn/pyelftools or original ELF). Run on target with external timeout. No need to regenerate prior passing oracles.
+
+**C029 actual result:** operator ran the oracle successfully with all 456 cases passing (432 predicate, 8 release, 16 allocator); pinned original SHA256 matched. See [C029](checkpoints/C029.md). Fixture callee limits unchanged.

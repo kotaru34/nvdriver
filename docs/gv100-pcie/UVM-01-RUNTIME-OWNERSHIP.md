@@ -1,0 +1,18 @@
+# UVM-01 — candidate memory ownership integration (C029)
+
+Read current fork sources at de986102d718b5279306e0be158d2602eb6a1977; static review, not runtime proof.
+
+## Reuse candidates and limitations
+- src/nvidia/src/rmapi/memory.rs:1390–1419 has per-client physical/virtual objects and CPU mapping records. Table::video_alloc (1439–1461) excludes occupied Video extents on the same GPU; virtual_alloc (1463–1484) excludes extents in the same client and VA space. Existing drop_orphans/drop_video_orphan (1515–1540) retain some channel-held extents after user handle deletion. This is a more relevant candidate than a second independent VRAM heap, but not a proven general refcount/pin system. Need inspect callers and resource Free paths to establish alias/dup, channel retention and all reserved ranges.
+- memory::release (1636–1663) releases system backing via OS services; Video/Virtual/Register have no release operation there. Table::drop_mappings (1623–1633) delegates to caller. No implicit guarantee that hardware PTEs are invalidated or asynchronous consumers drained. Do not equate removing a table entry with successful hardware retirement.
+- src/nvidia/kernel/rmapi_memory.rs:198–218 uses bar1_identity_base plus wrapping_add and forwards to nv_rs_rmapi_os_map_video; unmap_video is empty. kernel-open/nvidia/rmapi_node.c:764 onward gets a userspace GPU-node fd, checks PCI aperture bounds and installs a pending userspace mmap context, returns BAR1 physical address. This is not a kernel ioremap lease, and PCI aperture bounds alone do not prove a particular framebuffer offset is in the programmed identity window. Not usable as dummyBar1Mapping pointer.
+- kernel-open/nvidia/pci_adapter.c:403–471 has direct bring-up BAR1 pci_iomap_range with single mapping per PCI object, mutex-protected readl/writel, aperture/removal checks and unmap. It does not expose a persistent kernel-pointer lease to stock UVM; reusing it unchanged could conflict with another mapping and bypass access mutex/lifetime. C028 already showed BAR1 Space is retained by a runtime thread and has only a low identity window. No safe direct mapping API proven.
+- src/nvidia/kernel/rmapi_node.rs:208–237 and C005 lock audit: LIVE_ENGINES accessed across different lock domains. OsMemory is explicitly intended for node mutex context. UVM must not directly invoke node operations under rm_api without resolving common owner and lock order. Preserve existing pin/ownership and reserve internal pages against overlap.
+
+## Proposed sequence (design only)
+1. Finish exact physical/virtual alloc helper and descriptor bookkeeping evidence. Compare lower original resource-server Free and existing fork node ownership, including all actual VRAM reservations and VA mapping invalidation.
+2. Select one runtime-owned memory authority; establish leases for physical extent, VA mapping, BAR1 mapping and channel users, with checked admission and retention when rollback fails. Reuse existing tested implementations where contracts match, not a disconnected mock.
+3. Only then integrate original wrapper semantics already checked by C028 oracle; ensure actual physical/virtual/map rollback and last-reference release are independently testable. A passing wrapper oracle is not authorization to release real backing or change GPU registers. C029 makes no functional driver change.
+
+## Prior evidence accepted
+C028 targeted original-instruction oracle executed successfully on operator machine: predicate 432, release 8, allocator 16, pinned ELF SHA matches. Explicitly hooked callees mean wrapper behavior only. See C029 checkpoint for receipt and next narrow static evidence collection.
