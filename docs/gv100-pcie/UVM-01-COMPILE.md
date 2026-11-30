@@ -19,3 +19,13 @@ Optional full standalone bridge module build, only if a trusted, matching main M
 This copies that symbol table, runs strict modpost, checks 76 nvUvmInterface exports and presence of debug_channel_snapshot in modinfo, and reports vermagic. No synthetic symbols or warning bypass permitted for actual driver validation. It does not prove that the provided symbol table belongs to a real matching main binary; operator must establish that provenance. Full stock/bridge CRC comparison, reviewed build artifacts, signing, physical gates remain separate. Script removes the temporary .ko even on success: validation only, not installation. No hardware run is authorized.
 
 Local C008 script tests use a synthetic C fixture with the actual C007 getter and helper on real Linux 6.12 headers. The full standalone build mode test additionally uses a synthetic provider and 76 synthetic exports; these are tests of the build tool only, not NVIDIA driver parity. Actual bridge compilation is still pending.
+
+## C009: target C compile result and combined ABI mode
+
+Actual C008 source compiled on target Ubuntu 6.8.0-147-generic, 76 existing missing-prototype warnings, no errors; diagnostic parameter present. See checkpoints/C009.md for exact hashes. No need to repeat object-only now.
+
+If the exact trusted main build artifacts survive, use:
+
+    sh tools/gv100_pcie_bridge_compile.sh /lib/modules/$(uname -r)/build kernel-open/Module.symvers --verify-abi
+
+The main table must be accompanied by nvidia_rs.ko and nvidia/nv-rust.o_binary in its directory layout. This checks stock versions and generated UTS_RELEASE versus stock vermagic, exact vermagic equality of stock/main/bridge, then runs the existing strict UVM checker in temporary tree. It does not independently establish provenance of main artifacts/table, signature trust, semantic parity or load safety. Output includes Kbuild release and generated UTS_RELEASE, which can differ. Temporary module and report removed. No sudo, no load or install, no automatic rebuild of main. Missing artifact means stop, not bypass. Synthetic Kbuild integration test and deliberate CRC mismatch test passed as expected; target full link/ABI not yet tested.
