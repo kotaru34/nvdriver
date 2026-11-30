@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C004 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C005 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C005: [checkpoint](checkpoints/C005.md) and [lock/ownership audit](UVM-01-LOCKS.md). Distinct RM and UVM lock domains access LIVE_ENGINES; native fault worker is stopped when stock UVM takes fault ownership. Confirm actual stock-UVM fatal path and serialization/lifetime before runtime patch. Parallel ABI checks now fail closed on absent/conflicting CRCs and compare each consumer separately, 11/11 offline groups pass. Stock-only real parser check pending; no GPU action required.
 
 C004: [checkpoint](checkpoints/C004.md). Retained journals -5..-1 have no recognized fault candidates, Rust log lines on -2/-1, no bridge trace. No further historical scan needed now. RC fault handler only searches user RM channel table, separate UVM registry and notifier lack established linkage; teardown ignores preemption status, so do not simply publish errors or free live DMA. Continue exact identity/lifetime/lock evidence and production-connected offline fixtures. Parallel ABI-01 shared ELF CRC reader implemented and synthetic-tested; actual stock/bridge artifact regression pending.
 

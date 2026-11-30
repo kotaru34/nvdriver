@@ -8,8 +8,8 @@ Checks:
 2. Every CONFIG_MODVERSIONS CRC in stock nvidia-modeset.ko / nvidia-drm.ko matches
    `nvidia_rs_modeset_bridge.ko`'s Module.symvers 100% (so stock modules load cleanly
    without --force).
-3. Every undefined symbol in stock nvidia-drm.ko provided by stock nvidia-modeset.ko
-   (`nvKmsKapi*`) has matching CRCs between stock nvidia-drm.ko and stock nvidia-modeset.ko.
+3. Each stock consumer of the bridge is checked independently. DRM-to-stock-modeset
+   imports are inventoried only; their provider export CRCs are not verified here.
 4. Every `nv_rs_modeset_*` symbol imported by `nvidia_rs_modeset_bridge.ko` is defined in
    `kernel-open/nvidia/nv-rust.o_binary` and exported by `kernel-open/nvidia_rs.ko` with
    matching CRC.
@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 from modversion_records import ModversionError, parse_modversions
+from abi_crc_checks import consumer_crc_mismatches, crc_mismatches as compare_crcs, parse_symvers
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST_OBJ = ROOT / "kernel-open/nvidia/nv-rust.o_binary"
@@ -54,14 +55,6 @@ def parse_elf_symbols(path: Path) -> tuple[set[str], set[str]]:
 
 
 
-def parse_symvers(path: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for line in path.read_text().splitlines():
-        parts = line.split()
-        if len(parts) >= 2:
-            out[parts[1]] = parts[0]
-    return out
-
 
 def main() -> int:
     for p in (RUST_OBJ, NVIDIA_RS_KO, NVIDIA_RS_SYMVERS, BRIDGE_KO, BRIDGE_SYMVERS):
@@ -82,7 +75,10 @@ def main() -> int:
 
     stock_ms_crcs = parse_modversions(stock_modeset_ko)
     stock_drm_crcs = parse_modversions(stock_drm_ko)
-    stock_required_crcs = {**stock_drm_crcs, **stock_ms_crcs}
+    consumers = [
+        ("modeset", stock_ms_und & stock_nv_def, stock_ms_crcs),
+        ("drm", stock_drm_und & stock_nv_def, stock_drm_crcs),
+    ]
 
     bridge_symvers = parse_symvers(BRIDGE_SYMVERS)
     bridge_def, bridge_und = parse_elf_symbols(BRIDGE_KO)
@@ -94,20 +90,19 @@ def main() -> int:
     missing_bridge_exports = [
         s for s in required_from_nvidia if s not in bridge_symvers or s not in bridge_def
     ]
-    crc_mismatches = [
-        {"symbol": s, "stock_crc": stock_required_crcs.get(s), "bridge_crc": bridge_symvers.get(s)}
-        for s in required_from_nvidia
-        if stock_required_crcs.get(s) != bridge_symvers.get(s)
-    ]
+    crc_mismatches = consumer_crc_mismatches(consumers, bridge_symvers)
+    mismatched_symbols = {failure["symbol"] for failure in crc_mismatches}
+    stock_required_crcs = {}
+    for symbol in required_from_nvidia:
+        values = {crcs.get(symbol) for _, required, crcs in consumers if symbol in required}
+        stock_required_crcs[symbol] = next(iter(values)) if len(values) == 1 else None
 
     bridge_nv_rs_imports = sorted(s for s in bridge_und if s.startswith("nv_rs_modeset_"))
     missing_rust_defs = [s for s in bridge_nv_rs_imports if s not in rust_def]
     missing_nv_rs_exports = [s for s in bridge_nv_rs_imports if s not in nv_rs_symvers]
-    bridge_to_nv_rs_crc_mismatches = [
-        {"symbol": s, "bridge_crc": bridge_modvers.get(s), "nv_rs_crc": nv_rs_symvers.get(s)}
-        for s in bridge_nv_rs_imports
-        if bridge_modvers.get(s) != nv_rs_symvers.get(s)
-    ]
+    bridge_to_nv_rs_crc_mismatches = compare_crcs(
+        bridge_nv_rs_imports, bridge_modvers, nv_rs_symvers, "bridge_crc", "nv_rs_crc"
+    )
     nv_rs_direct_collisions = sorted(s for s in nv_rs_symvers if s in required_from_nvidia)
 
     checks = {
@@ -133,10 +128,11 @@ def main() -> int:
         "drm_from_modeset": drm_from_modeset,
         "required_symbol_count": len(required_from_nvidia),
         "bridge_exported_count": len(required_from_nvidia) - len(missing_bridge_exports),
-        "exact_crc_match_count": len(required_from_nvidia) - len(crc_mismatches),
+        "exact_crc_match_count": len(required_from_nvidia) - len(mismatched_symbols),
         "rust_ffi_backing_count": len(bridge_nv_rs_imports),
         "symbol_crcs": {
-            s: {"stock": stock_required_crcs.get(s), "bridge": bridge_symvers.get(s)}
+            s: {"stock": stock_required_crcs.get(s), "bridge": bridge_symvers.get(s),
+                "consumers": {name: crcs.get(s) for name, required, crcs in consumers if s in required}}
             for s in required_from_nvidia
         },
         "checks": checks,

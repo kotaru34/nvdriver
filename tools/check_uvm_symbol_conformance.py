@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 from modversion_records import ModversionError, parse_modversions
+from abi_crc_checks import crc_mismatches as compare_crcs, parse_symvers
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST_OBJ = ROOT / "kernel-open/nvidia/nv-rust.o_binary"
@@ -50,14 +51,6 @@ def parse_elf_symbols(path: Path) -> tuple[set[str], set[str]]:
 
 
 
-def parse_symvers(path: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for line in path.read_text().splitlines():
-        parts = line.split()
-        if len(parts) >= 2:
-            out[parts[1]] = parts[0]
-    return out
-
 
 def main() -> int:
     for p in (RUST_OBJ, NVIDIA_RS_KO, NVIDIA_RS_SYMVERS, BRIDGE_KO, BRIDGE_SYMVERS):
@@ -81,20 +74,16 @@ def main() -> int:
     rust_def, _ = parse_elf_symbols(RUST_OBJ)
 
     missing_bridge_exports = [s for s in required_uvm_syms if s not in bridge_symvers or s not in bridge_def]
-    crc_mismatches = [
-        {"symbol": s, "stock_crc": stock_uvm_crcs.get(s), "bridge_crc": bridge_symvers.get(s)}
-        for s in required_uvm_syms
-        if stock_uvm_crcs.get(s) != bridge_symvers.get(s)
-    ]
+    crc_mismatches = compare_crcs(
+        required_uvm_syms, stock_uvm_crcs, bridge_symvers, "stock_crc", "bridge_crc"
+    )
 
     bridge_nv_rs_imports = sorted(s for s in bridge_und if s.startswith("nv_rs_uvm_iface_"))
     missing_rust_defs = [s for s in bridge_nv_rs_imports if s not in rust_def]
     missing_nv_rs_exports = [s for s in bridge_nv_rs_imports if s not in nv_rs_symvers]
-    bridge_to_nv_rs_crc_mismatches = [
-        {"symbol": s, "bridge_crc": bridge_modvers.get(s), "nv_rs_crc": nv_rs_symvers.get(s)}
-        for s in bridge_nv_rs_imports
-        if bridge_modvers.get(s) != nv_rs_symvers.get(s)
-    ]
+    bridge_to_nv_rs_crc_mismatches = compare_crcs(
+        bridge_nv_rs_imports, bridge_modvers, nv_rs_symvers, "bridge_crc", "nv_rs_crc"
+    )
     nv_rs_direct_uvm_collisions = sorted(s for s in nv_rs_symvers if s.startswith("nvUvmInterface"))
 
     checks = {
