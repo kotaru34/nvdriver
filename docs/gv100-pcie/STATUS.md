@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C026 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target build pending), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C027 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -20,7 +20,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | PWR-01 | P0 | Open | Real board identification/limits and independently verified 250 W hardware enforcement on tested PCIe SKU |
 | PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
 | THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
-| ABI-01 | P1 | Prior scoped static PASS; C026 changed UVM bridge, recheck pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
+| ABI-01 | P1 | PASS (scoped static ABI; C027 UVM 8/8, modeset 13/13) | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
 | INST-01 | P1 | Firmware 6/6 PASS; signed stage/MOK and rollback pending | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
 | REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
 | NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C027: [checkpoint](checkpoints/C027.md), [CPU mapping and memory lifetime](UVM-01-MAPPING-LIFETIME.md). Actual C026 bridge build/ABI 8/8 PASS. Original map/unmap/free bodies inspected and anonymous helper identities resolved. Fork FB allocation is RAM shadow, CPU map may return GPU VA token; not a real BAR1 mapping. Further helper bodies and existing VRAM/BAR1 ownership review before implementing. Docs only, no new runtime tests or hardware action.
 
 C026: [checkpoint](checkpoints/C026.md), [binary allocator audit](UVM-01-ALLOCATOR-BINARY.md). Actual private original allocator/destructor disassembly analyzed, confirms dummy BAR1 and notifier allocation, scheduler status checks. Narrow early C bridge validation; local production guard 125 cases PASS, target C module build and ABI pending. Main unchanged. Next inspect original allocation/map/free helper bodies; no physical action.
 
