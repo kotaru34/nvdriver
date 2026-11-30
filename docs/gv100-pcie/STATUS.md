@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C002 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C003 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C003: read [checkpoint C003](checkpoints/C003.md). Operator confirmed stock nvidia, 47-bit DMA masks, no guest IOMMU group. Historical boot -1 had no bridge trace and one broad candidate IOMMU line; corrected Default/fault false match. Re-scan retained candidate boots with updated evidence tool. Exact public stock RC notifier allocation, ownership and recovery semantics now anchored in C003; trace fork's separate UVM channel registry to real fault identity before code. No new GPU experiment requested.
 
 C002: read [exact stock ordering and evidence request](UVM-01-ORDERING.md) and [checkpoint](checkpoints/C002.md). The failed invocation waits for page-tree preparation BEFORE external PTE fetch/write; focus on CE progress/error notification and DMA ownership, not speculative external PTE changes. Obtain read-only current guest metadata and historical log summary if retained; no new GPU test. Continue exact stock allocation/RC source and production-connected offline fixtures.
 

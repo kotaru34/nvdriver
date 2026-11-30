@@ -24,7 +24,10 @@ MARKERS = {
     "channel_error": r"Detected a channel error, channel",
     "stuck_warning": r"Warning: stuck waiting for \d+s",
     "pbdma_bridge": r"uvm_bridge: GPU\[\d+\] PBDMA\[\d+\] intr0=0x[0-9a-fA-F]+",
-    "iommu_fault_candidate": r"(?:DMAR|AMD-Vi|IOMMU|iommu).*(?:fault|IO_PAGE_FAULT)",
+    "iommu_fault_candidate": r"(?:\bDMAR\b|\bAMD-Vi\b|\bIOMMU\b).*?(?:\bfault\b|\bfaults\b|\bfaulting\b|\bIO_PAGE_FAULT\b)",
+    "iommu_default_domain": r"\biommu:\s+Default domain type:",
+    "rust_driver_log": r"\bnvidia_rs:",
+    "stock_driver_load": r"\bNVRM:.*\bloading NVIDIA UNIX",
     "xid_candidate": r"NVRM:.*\bXid\b",
 }
 
@@ -150,6 +153,22 @@ NVRM: Xid (PCI:0000:01:00): 31
         self.assertEqual(result["bridge"]["gpu_completion"], "not_observable")
         for private in ("abcdef", "deadbeef", "private", "0000:01:00"):
             self.assertNotIn(private, json.dumps(result))
+
+    def test_default_domain_not_fault(self):
+        data = analyze([
+            "iommu: Default domain type: Translated",
+            "iommu: DMA domain TLB invalidation policy: lazy mode",
+            "DMAR: IOMMU enabled",
+            "DMAR: [DMA Read NO_PASID] Request device [01:00.0] fault addr 0x1234",
+            "AMD-Vi: Event logged [IO_PAGE_FAULT device=01:00.0 address=0x4567]",
+            "nvidia_rs: loading out-of-tree module taints kernel.",
+            "NVRM: loading NVIDIA UNIX x86_64 Kernel Module 580.178.04",
+        ])
+        self.assertEqual(data["marker_counts"], {
+            "iommu_default_domain": 1, "iommu_fault_candidate": 2,
+            "rust_driver_log": 1, "stock_driver_load": 1,
+        })
+        self.assertNotIn("01:00.0", json.dumps(data))
 
     def test_empty_log(self):
         data = analyze(["no matching evidence"])
