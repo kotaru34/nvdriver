@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C020 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C021 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C021: [checkpoint](checkpoints/C021.md). Actual C020 nested KVM preflight 8/8 PASS, both artifact hashes and kernel match. New execution bundle reuses verified C020 archive and serial receipt; guest checks read-only signing policy and fresh preflight, explicit operator approval flag, strict host result gate. Nine fixture tests PASS; actual empty-target load pending. Cumulative 29/30 unchanged. No physical GPU action.
 
 C020: [checkpoint](checkpoints/C020.md). Reuse verified nested KVM/EDU artifacts instead of provisioning another full VM. Added diskless preflight-only runner and private initramfs builder; fixture 8/8 and local Debian chroot runtime smoke passed. Target Ubuntu nested preflight pending; no module load or GPU test. Cumulative 29/30 unchanged. Prepare and run using C020 commands; actual live requires separate approval.
 
