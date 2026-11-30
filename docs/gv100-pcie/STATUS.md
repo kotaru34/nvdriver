@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C027 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C028 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C028: [checkpoint](checkpoints/C028.md), [binary helper graph and runtime ownership](UVM-01-ALLOCATOR-HELPERS.md). All nine private helper bodies analyzed; confirmed allocator rollback, dummy condition/release, DMA map flags. Existing PRAMIN owner is not BAR1 pointer, internal top VRAM outside low identity mapping. New targeted original-instruction wrapper oracle prepared (432+8+16 expected, local syntax/CLI only, target pending). No new driver source or physical action.
 
 C027: [checkpoint](checkpoints/C027.md), [CPU mapping and memory lifetime](UVM-01-MAPPING-LIFETIME.md). Actual C026 bridge build/ABI 8/8 PASS. Original map/unmap/free bodies inspected and anonymous helper identities resolved. Fork FB allocation is RAM shadow, CPU map may return GPU VA token; not a real BAR1 mapping. Further helper bodies and existing VRAM/BAR1 ownership review before implementing. Docs only, no new runtime tests or hardware action.
 
