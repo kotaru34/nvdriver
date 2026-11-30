@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C012 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C013 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C013: [checkpoint](checkpoints/C013.md), [isolated EDU route](EDU-LOCAL.md). Both C012 target reruns passed; cumulative 26/26 selected host steps (not single run), guest Rust codegen 6/6 maxframe 984 bytes. New unprivileged QEMU prep/runner fixture-tested 4/4, actual target initramfs/QEMU runs pending prerequisites. Full gate and hardware safety remain open; no passed tests to repeat.
 
 C012: [checkpoint](checkpoints/C012.md). Target host-only actual 24 PASS / 2 FAIL / 4 SKIP, 918 Rust tests passed. Timeout fixture 8/8 but missing rg blocks negative tests; replace with grep -E. Guest build failure log pending; independent hardcoded rustup path defect fixed and synthetic verifier tested. Rerun only failed steps, retain C011 evidence. No hardware run.
 
