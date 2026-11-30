@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C018 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C019 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -10,7 +10,7 @@ Goal: upstream-compatible robust support for Tesla V100 PCIe, initially 32 GB (1
 
 ## Current live state and evidence
 
-The physical GPU has recovered under stock 580.178.04 after a full VM Stop → Start. Last confirmed action: stock managed test passed with NInfer and its two helpers stopped; service restart was instructed, not confirmed. The fork contains a new regression workload, not yet compiled/run. All prior physical outcomes are in BASELINE.md; procedure and lessons are in REPRODUCE.md. No need to re-run established passing checks until a relevant change requires regression validation. Record actual new results, never assume.
+The physical GPU has recovered under stock 580.178.04 after a full VM Stop → Start. Last confirmed action: stock managed test passed with NInfer and its two helpers stopped; service restart was instructed, not confirmed. The fork contains a new regression workload, not yet compiled/run. C019 compat32 software-control client compiled (not executed); main hash matches C011. All prior physical outcomes are in BASELINE.md; procedure and lessons are in REPRODUCE.md. No need to re-run established passing checks until a relevant change requires regression validation. Record actual new results, never assume.
 
 ## Work queue and exit gates
 
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C019: [checkpoint](checkpoints/C019.md). Operator compat32 build passed; main hash unchanged. Live runner failure recording hardened, mock tests 8/8; no new load or GPU experiment. Prepare separate GPU-free matching-kernel VM, copy and verify exact artifacts, run read-only preflight and return JSON. Actual live requires separate approval. Cumulative 29/30 unchanged.
 
 C018: [checkpoint](checkpoints/C018.md). Real KVM normal and strict-IOMMU EDU both PASS, 4/4 IRQ-mode executions and RMAPI 457 each. C017 corrected expectation confirmed, EDU module hash unchanged. Cumulative 29/30 via alternate local route; only isolated live pending. GPU-free read-only preflight added and integrated before live insmod, fixture 5/5. Prepare static compat32 and separate VM; no load until specific approval. No driver changes or physical test.
 
