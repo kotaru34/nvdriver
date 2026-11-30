@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from modversion_records import ModversionError, parse_modversions
+
 ROOT = Path(__file__).resolve().parents[1]
 RUST_OBJ = ROOT / "kernel-open/nvidia/nv-rust.o_binary"
 NVIDIA_RS_KO = ROOT / "kernel-open/nvidia_rs.ko"
@@ -46,14 +48,6 @@ def parse_elf_symbols(path: Path) -> tuple[set[str], set[str]]:
             defined.add(name)
     return defined, undefined
 
-
-def parse_modversions(path: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for line in run("modprobe", "--dump-modversions", str(path)).splitlines():
-        parts = line.split()
-        if len(parts) == 2:
-            out[parts[1]] = parts[0]
-    return out
 
 
 def parse_symvers(path: Path) -> dict[str, str]:
@@ -146,4 +140,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ModversionError, OSError) as exc:
+        print(f"ERROR: cannot verify module CRCs: {exc}", file=sys.stderr)
+        raise SystemExit(2)

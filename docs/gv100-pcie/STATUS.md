@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C003 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C004 — 2026-11-30.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. No driver implementation fixes in this checkpoint. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -20,7 +20,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | PWR-01 | P0 | Open | Real board identification/limits and independently verified 250 W hardware enforcement on tested PCIe SKU |
 | PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
 | THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
-| ABI-01 | P1 | Local workaround passed | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
+| ABI-01 | P1 | Parser implemented; real regression pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
 | INST-01 | P1 | Open | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
 | REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
 | NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C004: [checkpoint](checkpoints/C004.md). Retained journals -5..-1 have no recognized fault candidates, Rust log lines on -2/-1, no bridge trace. No further historical scan needed now. RC fault handler only searches user RM channel table, separate UVM registry and notifier lack established linkage; teardown ignores preemption status, so do not simply publish errors or free live DMA. Continue exact identity/lifetime/lock evidence and production-connected offline fixtures. Parallel ABI-01 shared ELF CRC reader implemented and synthetic-tested; actual stock/bridge artifact regression pending.
 
 C003: read [checkpoint C003](checkpoints/C003.md). Operator confirmed stock nvidia, 47-bit DMA masks, no guest IOMMU group. Historical boot -1 had no bridge trace and one broad candidate IOMMU line; corrected Default/fault false match. Re-scan retained candidate boots with updated evidence tool. Exact public stock RC notifier allocation, ownership and recovery semantics now anchored in C003; trace fork's separate UVM channel registry to real fault identity before code. No new GPU experiment requested.
 
