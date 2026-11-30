@@ -6,8 +6,8 @@ Checks:
    by stock nvidia.ko (`nvidia_get_rm_ops`) is exported by
    `kernel-open/modeset_bridge/nvidia_rs_modeset_bridge.ko`.
 2. Every CONFIG_MODVERSIONS CRC in stock nvidia-modeset.ko / nvidia-drm.ko matches
-   `nvidia_rs_modeset_bridge.ko`'s Module.symvers 100% (so stock modules load cleanly
-   without --force).
+   `nvidia_rs_modeset_bridge.ko`'s Module.symvers for the stock RM imports; this is
+   not a module-load guarantee.
 3. Each stock consumer of the bridge is checked independently. DRM-to-stock-modeset
    imports are inventoried only; their provider export CRCs are not verified here.
 4. Every `nv_rs_modeset_*` symbol imported by `nvidia_rs_modeset_bridge.ko` is defined in
@@ -15,6 +15,8 @@ Checks:
    matching CRC.
 5. `nvidia_rs.ko` itself does NOT export `nvidia_get_rm_ops` directly (preserving
    side-by-side Dual-GPU Parity compatibility with stock `nvidia.ko` on the host).
+6. Both replacement provider binaries independently match the relevant sidecar CRCs,
+   exact stock/FFI symbol sets and collision checks (same reader as the UVM gate).
 """
 from __future__ import annotations
 
@@ -25,6 +27,8 @@ from pathlib import Path
 
 from modversion_records import ModversionError, parse_modversions
 from abi_crc_checks import consumer_crc_mismatches, crc_mismatches as compare_crcs, parse_symvers
+from check_uvm_symbol_conformance import read_export_crcs
+from modeset_provider_checks import verify as verify_providers
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST_OBJ = ROOT / "kernel-open/nvidia/nv-rust.o_binary"
@@ -117,6 +121,14 @@ def main() -> int:
         "bridge_to_nvidia_rs_modversions_crcs_match": len(bridge_to_nv_rs_crc_mismatches) == 0,
         "no_direct_nvidia_get_rm_ops_collision_in_nvidia_rs": len(nv_rs_direct_collisions) == 0,
     }
+    main_def, _ = parse_elf_symbols(NVIDIA_RS_KO)
+    main_exports, main_crcs = read_export_crcs(NVIDIA_RS_KO)
+    bridge_exports, bridge_crcs = read_export_crcs(BRIDGE_KO)
+    provider_checks, provider_details = verify_providers(
+        required_from_nvidia, bridge_nv_rs_imports, main_def, main_exports, main_crcs,
+        nv_rs_symvers, bridge_exports, bridge_crcs, bridge_symvers
+    )
+    checks.update(provider_checks)
     passed = all(checks.values())
 
     report = {
@@ -142,6 +154,7 @@ def main() -> int:
         "missing_nv_rs_exports": missing_nv_rs_exports,
         "bridge_to_nv_rs_crc_mismatches": bridge_to_nv_rs_crc_mismatches,
         "nv_rs_direct_collisions": nv_rs_direct_collisions,
+        **provider_details,
     }
     REPORT_OUT.parent.mkdir(parents=True, exist_ok=True)
     REPORT_OUT.write_text(json.dumps(report, indent=2) + "\n")
@@ -159,6 +172,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (ModversionError, OSError) as exc:
+    except (ModversionError, OSError, subprocess.SubprocessError) as exc:
         print(f"ERROR: cannot verify module CRCs: {exc}", file=sys.stderr)
         raise SystemExit(2)

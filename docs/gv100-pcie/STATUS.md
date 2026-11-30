@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C021 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C022 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation only, not a functional driver fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -10,7 +10,7 @@ Goal: upstream-compatible robust support for Tesla V100 PCIe, initially 32 GB (1
 
 ## Current live state and evidence
 
-The physical GPU has recovered under stock 580.178.04 after a full VM Stop → Start. Last confirmed action: stock managed test passed with NInfer and its two helpers stopped; service restart was instructed, not confirmed. The fork contains a new regression workload, not yet compiled/run. C019 compat32 software-control client compiled (not executed); main hash matches C011. All prior physical outcomes are in BASELINE.md; procedure and lessons are in REPRODUCE.md. No need to re-run established passing checks until a relevant change requires regression validation. Record actual new results, never assume.
+The physical GPU has recovered under stock 580.178.04 after a full VM Stop → Start. Last confirmed action: stock managed test passed with NInfer and its two helpers stopped; service restart was instructed, not confirmed. The fork contains a new regression workload, not yet compiled/run. C021 executed compat32 and all empty-target software controls successfully in nested KVM (C022 evidence); main hash matches C011. Cumulative 30/30 via alternate route, not one original full validation run or physical GPU parity. All prior physical outcomes are in BASELINE.md; procedure and lessons are in REPRODUCE.md. No need to re-run established passing checks until a relevant change requires regression validation. Record actual new results, never assume.
 
 ## Work queue and exit gates
 
@@ -20,7 +20,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | PWR-01 | P0 | Open | Real board identification/limits and independently verified 250 W hardware enforcement on tested PCIe SKU |
 | PWR-02 | P0 | Open | Correct hardware sensor discovery and calibrated telemetry; unavailable reported honestly, no estimated values masquerading as measurements |
 | THERM-01 | P0 | Open | Confirm protection/thermal behavior before sustained workloads |
-| ABI-01 | P1 | Real stock parser and UVM bridge 8/8 passed; modeset pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
+| ABI-01 | P1 | Real stock parser and UVM bridge 8/8 passed; enhanced modeset gate prepared, target pending | Portable strict Noble variable __versions parser plus synthetic tests; no weakening of CRC checks |
 | INST-01 | P1 | Read-only artifact preflight implemented; real check pending | Firmware preflight, Secure Boot/signing, isolated install/rollback; no stock package overwrite |
 | REC-01 | P1 | Open | Safe cleanup, guest shutdown and restart regression |
 | NVML-01 | P1 | Partial | Board-aware status and truthful unsupported capabilities; NInfer helper API audit |
@@ -29,6 +29,8 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 | REL-01 | P2 | Blocked | Published compatibility matrix, source/firmware policy, test evidence, review and release |
 
 ## Next engineering task (UVM-01)
+
+C022: [checkpoint](checkpoints/C022.md). Actual C021 empty-target nested KVM PASS, all six exits 0, clean unload, no oops, cumulative 30/30 via alternate route. Added strict modeset provider binary CRC/identity checks and compile-only route reusing retained C011 module; six helper fixtures PASS, actual modeset build and 13 checks pending. No new physical GPU action. Do not repeat unchanged validation.
 
 C021: [checkpoint](checkpoints/C021.md). Actual C020 nested KVM preflight 8/8 PASS, both artifact hashes and kernel match. New execution bundle reuses verified C020 archive and serial receipt; guest checks read-only signing policy and fresh preflight, explicit operator approval flag, strict host result gate. Nine fixture tests PASS; actual empty-target load pending. Cumulative 29/30 unchanged. No physical GPU action.
 
