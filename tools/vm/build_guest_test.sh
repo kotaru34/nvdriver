@@ -32,4 +32,4 @@ $(obj)/rust_backing.o: $(src)/rust_backing.o_binary FORCE
 	$(call if_changed,rustcopy)
 MAKEFILE
 make -C "/lib/modules/$(uname -r)/build" M="$OUT" modules
-python3 "$ROOT/tools/vm/verify_rust_guest.py"
+RUSTC="$RUSTC" python3 "$ROOT/tools/vm/verify_rust_guest.py"
