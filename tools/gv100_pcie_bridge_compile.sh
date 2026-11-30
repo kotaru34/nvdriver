@@ -15,7 +15,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
-for file in Kbuild uvm_bridge.c nv_uvm_abi.h nv_uvm_channel_diag.h; do
+for file in Kbuild uvm_bridge.c nv_uvm_abi.h nv_uvm_channel_diag.h nv_uvm_channel_params.h; do
     cp -- "$SRC/$file" "$TMP/$file"
 done
 # Never use the caller's KBUILD_EXTRA_SYMBOLS, modpost warning bypass or
@@ -27,7 +27,7 @@ HEADER_RELEASE=$(sed -n 's/^#define UTS_RELEASE "\([^"]*\)"$/\1/p' "$KDIR/includ
 test -n "$HEADER_RELEASE" || { echo 'Missing generated UTS_RELEASE' >&2; exit 2; }
 printf 'Generated UTS_RELEASE: %s\n' "$HEADER_RELEASE"
 printf 'Source hashes (SHA256):\n'
-(cd "$TMP" && sha256sum Kbuild uvm_bridge.c nv_uvm_abi.h nv_uvm_channel_diag.h)
+(cd "$TMP" && sha256sum Kbuild uvm_bridge.c nv_uvm_abi.h nv_uvm_channel_diag.h nv_uvm_channel_params.h)
 if [ "$#" -ge 2 ]; then
     test -s "$2" || { echo 'Missing or empty main Module.symvers' >&2; exit 2; }
     MAIN_SYMVERS=$(realpath -e -- "$2")

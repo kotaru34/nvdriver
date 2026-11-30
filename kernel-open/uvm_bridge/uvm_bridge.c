@@ -16,6 +16,7 @@
 
 #include "nv_uvm_abi.h"
 #include "nv_uvm_channel_diag.h"
+#include "nv_uvm_channel_params.h"
 
 /* Imported from nvidia_rs.ko (all 76 Rust UVM interface handlers). */
 extern u32 nv_rs_uvm_iface_register_uvm_callbacks(size_t ops_cookie);
@@ -916,9 +917,12 @@ NV_STATUS nvUvmInterfaceChannelAllocate(const uvmGpuTsgHandle tsg,
 	u64 userd_phys, gpfifo_phys;
 	struct nv_rs_bridge_chan *bc;
 
-	if (!allocParams || !channel || !channelInfo)
+	if (!tsg || !allocParams || !channel || !channelInfo)
 		return NV_ERR_INVALID_ARGUMENT;
-	gpfifo_sz = PAGE_ALIGN((size_t)(allocParams->numGpFifoEntries ? allocParams->numGpFifoEntries : 1) *
+	if (!nv_rs_uvm_channel_params_valid(allocParams->numGpFifoEntries,
+					   allocParams->gpFifoLoc, allocParams->gpPutLoc))
+		return NV_ERR_INVALID_ARGUMENT;
+	gpfifo_sz = PAGE_ALIGN((size_t)allocParams->numGpFifoEntries *
 			       sizeof(UvmGpuPointer));
 	userd_cpu = alloc_pages_exact(userd_sz, GFP_KERNEL | __GFP_ZERO);
 	gpfifo_cpu = alloc_pages_exact(gpfifo_sz, GFP_KERNEL | __GFP_ZERO);
