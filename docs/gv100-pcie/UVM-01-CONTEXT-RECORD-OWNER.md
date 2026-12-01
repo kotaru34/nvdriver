@@ -28,3 +28,7 @@ tools/check_gv100_group_wait_context_records_binary.py runs actual record acquis
 ## Subsequent operator receipt
 
 Operator C062 original record lifecycle oracle reports 260/260 PASS, exact expected original digest. Production module static gate 11/11 PASS, largest stack 1000/1024, inactive IBT counters unchanged. Cumulative 4718 original scoped executions, 38 core, 16 confirmed host integration tests, C042 4350 checks, C051 25 groups. Two new C062 targeted host-test results were not included in this receipt; do not assume PASS, count them, or repeat them if already run. Exact HEAD/module hash not included; attribute by continuation. Collector reports successful group-wait-context-provider manifest of ten symbols, but private helpers-C062.tar.gz is not attached/available. Only metadata received, no independent listing hash verification or instruction analysis. Do not recollect or repeat accepted oracle/build. Next input: existing private archive and C062 host-test result (if already run). No production source changes or hardware action.
+
+## Subsequent archive verification (C063)
+
+Ten listings independently verified, actual OS identity/ISR predicate and group-lock/thermal auxiliary paths analyzed in [C063](UVM-01-ORIGINAL-IRQ-AUX.md). C062 host-test acceptance remains pending receipt.

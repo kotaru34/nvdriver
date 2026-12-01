@@ -163,6 +163,7 @@ pub mod stall_scope;
 pub mod stall_dispatch;
 pub mod stall_traversal;
 pub mod stall_entry;
+pub mod stall_aux;
 pub mod sync_timeline;
 pub mod thermal_power;
 pub mod thread_timeout;

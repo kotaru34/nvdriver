@@ -1,0 +1,12 @@
+{
+  "archive_bytes": 3036,
+  "archive_sha256": "85f2fac822211b733d34aa5288e638943da10b2bd702aa82e2e8bdf943ba9d5a",
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-context-provider",
+  "regular_members": 11,
+  "listing_hashes_verified": 10,
+  "elf_symbol_bytes": 721,
+  "listing_lines": 255,
+  "instruction_addresses": 185,
+  "scope": "Verified archive member hashes, line counts and unique increasing instruction addresses within declared ranges; manifest matches operator metadata. No independent original ELF available."
+}

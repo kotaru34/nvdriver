@@ -29,3 +29,7 @@ Three core tests passed, traversal and first four generation cases completed; MA
 ## Subsequent evidence (C060)
 
 C059 corrected rollover cases both PASS, plus 112 admission cases and two Rust tests. All C058 scoped original cases accounted for, no repeat. See [C060](checkpoints/C060.md).
+
+## Auxiliary helper evidence (C063)
+
+Verified _nv037695rm thermal sequence and _nv031550rm/_nv031549rm atomic counter, not reference-count increment/decrement. See [C063](UVM-01-ORIGINAL-IRQ-AUX.md); actual initialized provider and counter concurrency still unresolved. No live change.
