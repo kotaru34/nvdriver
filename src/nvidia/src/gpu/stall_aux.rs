@@ -25,6 +25,59 @@ fn assertion(owner: &mut impl Diagnostics, module: u32, line: u32) {
     owner.assert_failed(line);
 }
 
+/// Actual manager group lookup and the direct _nv031338rm mask leaf.
+/// The caller supplies the initialized manager, not a physical GPU count.
+pub trait MemberMaskOwner: Diagnostics {
+    type Group: Copy;
+    fn find_group(&mut self, group: u32) -> Result<Option<Self::Group>, NvStatus>;
+    fn read_member_mask(&mut self, group: Self::Group) -> Result<u32, NvStatus>;
+    /// _nv047868rm(GROUP_MODULE,0x2cf1000,group), distinct from print().
+    fn report_missing_group(&mut self, group: u32) -> Result<(), NvStatus>;
+}
+
+/// _nv031395rm: invalid or absent groups log and return zero. Unavailable
+/// graph, mask leaf or report transport is an outer error, not absence.
+pub fn member_mask(owner: &mut impl MemberMaskOwner, group: u32) -> Result<u32, NvStatus> {
+    let found = if group > 31 {
+        assertion(owner, GROUP_MODULE, 0xe5e);
+        None
+    } else {
+        owner.find_group(group)?
+    };
+    match found {
+        Some(object) => owner.read_member_mask(object),
+        None => {
+            owner.report_missing_group(group)?;
+            Ok(0)
+        }
+    }
+}
+
+/// _nv060498rm: selects the actual per-instance object and exactly one
+/// of two lower handlers. Neither return is consumed by the traversal.
+pub trait Source25Owner {
+    type Object: Copy;
+    fn canonical_instance(&mut self) -> Result<u32, NvStatus>;
+    /// Actual _nv000672rm[instance]. Missing/stale object is outer Err.
+    fn source25_object(&mut self, instance: u32) -> Result<Self::Object, NvStatus>;
+    fn flag_238(&mut self, object: Self::Object) -> Result<u8, NvStatus>;
+    fn call_060504(&mut self, object: Self::Object) -> Result<ExecutedStatus, NvStatus>;
+    fn call_060505(&mut self, object: Self::Object) -> Result<ExecutedStatus, NvStatus>;
+}
+pub fn finish_25(owner: &mut impl Source25Owner) -> Result<(), NvStatus> {
+    let instance = owner.canonical_instance()?;
+    // Original raw access has no bounds check. Typed provider rejects
+    // invalid instance before indexing a 32-entry manager table.
+    if instance >= 32 { return Err(NvStatus(0x40)); }
+    let object = owner.source25_object(instance)?;
+    if owner.flag_238(object)? != 0 {
+        let _ = owner.call_060504(object)?;
+    } else {
+        let _ = owner.call_060505(object)?;
+    }
+    Ok(())
+}
+
 /// _nv031447rm. Invalid group diagnostics precede the actual mask lookup;
 /// zero mask also diagnoses. Never substitute system GPU count.
 pub fn group_size(owner: &mut impl GroupOwner) -> Result<u32, NvStatus> {
@@ -106,7 +159,8 @@ pub fn context_allowed(owner: &mut impl LockMaskOwner, instance: u32) -> Result<
 /// success. The caller retains the original context provider across errors.
 pub trait ThermalOwner {
     type Context: Copy;
-    /// _nv054118rm(GPU, Intr), raw token consumed by _nv054119rm.
+    /// _nv054118rm(GPU): original returns zero after optional per-instance
+    /// lock acquisition. A checked provider may retain its own lock token.
     fn enter_054118(&mut self) -> Result<Self::Context, NvStatus>;
     /// Actual Intr+1680 bit0, not a hardware register bit.
     fn clear_1680_bit0(&mut self) -> Result<(), NvStatus>;
@@ -119,8 +173,9 @@ pub trait ThermalOwner {
     fn value_16b8(&mut self) -> Result<u32, NvStatus>;
     /// Intr+398(GPU, Intr, value, 0). Executed return ignored.
     fn call_398(&mut self, value: u32) -> Result<ExecutedStatus, NvStatus>;
-    /// _nv054119rm(GPU, saved). Original tailcall; actual result not
-    /// consumed by traversal. Outer failure retains restoration obligation.
+    /// _nv054119rm(GPU): original ignores saved token and re-reads the
+    /// per-instance lock pointer. Checked owner must release the same
+    /// retained lock, not a changed pointer. Outer failure retains obligation.
     fn restore_054119(&mut self, context: Self::Context) -> Result<(), NvStatus>;
 }
 pub fn finish_thermal(owner: &mut impl ThermalOwner) -> Result<(), NvStatus> {

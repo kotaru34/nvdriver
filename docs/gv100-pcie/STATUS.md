@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C063 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C064 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,9 +30,11 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C063: [checkpoint](checkpoints/C063.md), [group admission and IRQ auxiliary algorithms](UVM-01-ORIGINAL-IRQ-AUX.md). C062 archive ten hashes/ranges verified, 260 original and module gate11/11 already accepted; two host tests still unconfirmed. New safe core group/lock/thermal algorithms, 3 Rust tests and 558 original cases pending, four-target direct lower collector. Auxiliary counter NOT a reference count or mutex. No live caller/hardware action.
+C064: [checkpoint](checkpoints/C064.md), [direct IRQ leaves](UVM-01-ORIGINAL-IRQ-DIRECT-LEAVES.md). Operator confirms tests passed after C063/C062 requests (by continuation both groups); C063 original558/558 PASS; archive four listings verified. Direct group-mask diagnostics/source25 selection, actual thermal lock wrapper evidence. Two new core tests and 100 scoped original cases pending plus five lower targets. No live owner/hardware action.
 
-C062: [checkpoint](checkpoints/C062.md), [context record owner](UVM-01-CONTEXT-RECORD-OWNER.md). C061 1 host/292 original/module gate11/11 PASS. Eight lower listings verified. Selected ordinary-task key1 reference-counted slot owner borrows actual Entry, uses real storage allocator, checked exact nested restore; actual global config and ISR/lock/HAL graph pending. 260 original cases and production module gate11/11 PASS; ten-target archive independently verified C063. Two targeted host-test results not supplied. See C062 receipt; no repeat accepted checks. No live caller/hardware action.
+C063: [checkpoint](checkpoints/C063.md), [group admission and IRQ auxiliary algorithms](UVM-01-ORIGINAL-IRQ-AUX.md). C062 archive ten hashes/ranges verified, 260 original and module gate11/11 already accepted; two host tests subsequently accepted by continuation C064. Safe core group/lock/thermal algorithms, 3 Rust tests and 558 original cases accepted C064; four-target archive verified. Auxiliary counter NOT a reference count or mutex. No live caller/hardware action.
+
+C062: [checkpoint](checkpoints/C062.md), [context record owner](UVM-01-CONTEXT-RECORD-OWNER.md). C061 1 host/292 original/module gate11/11 PASS. Eight lower listings verified. Selected ordinary-task key1 reference-counted slot owner borrows actual Entry, uses real storage allocator, checked exact nested restore; actual global config and ISR/lock/HAL graph pending. 260 original cases and production module gate11/11 PASS; ten-target archive independently verified C063. Two targeted host tests subsequently accepted by continuation C064 (no separate raw counts). See C062 receipt; no repeat accepted checks. No live caller/hardware action.
 
 C061: [checkpoint](checkpoints/C061.md), [context dispatch](UVM-01-CONTEXT-DISPATCH.md). C060 146 original scenarios PASS, six listing hashes/ranges verified. Actual raw IRQ clock separated from coarse timeout clock using same-version open OS function. One host test, 292 original scenarios and module gate11/11 accepted C062; eight-target archive independently verified. No live caller/hardware action.
 

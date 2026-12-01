@@ -1,0 +1,39 @@
+{
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-aux-leaves",
+  "functions": [
+    {
+      "symbol": "_nv031395rm",
+      "section": ".text",
+      "offset": "0x386a0",
+      "size": 108,
+      "lines": 35,
+      "sha256": "0662d63cf56c5bc47a7b0c97e7190c0512c58ce987c659f02c4bde38073b7b07"
+    },
+    {
+      "symbol": "_nv054118rm",
+      "section": ".text",
+      "offset": "0x18890",
+      "size": 44,
+      "lines": 19,
+      "sha256": "d67f19f452fec470db5ea65ae25cd8fe6d71a231cbc6f022c9d9c5910e857590"
+    },
+    {
+      "symbol": "_nv054119rm",
+      "section": ".text",
+      "offset": "0x188c0",
+      "size": 41,
+      "lines": 17,
+      "sha256": "348e2178be9cf59f91e0ae91313c1fc824c9aeb4713f127f7a4405e47ffa4ddf"
+    },
+    {
+      "symbol": "_nv060498rm",
+      "section": ".text",
+      "offset": "0xe6c80",
+      "size": 37,
+      "lines": 14,
+      "sha256": "3eeb42ac3cf79dfd3c0540a28b6b3881da24a656a2d0f48ae7c10d95dd3f97dd"
+    }
+  ],
+  "scope": "Private static listings only; no native execution or GPU access"
+}

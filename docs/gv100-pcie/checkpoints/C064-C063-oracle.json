@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "group_lock_cases": 432,
+  "lock_mask_cases": 36,
+  "invalid_instance_cases": 2,
+  "aux_counter_cases": 40,
+  "thermal_finish_cases": 48,
+  "scope": "Original group/identity/counter/thermal instructions; fixture member mask, context, OS and HAL calls, no concurrent counter or GPU proof"
+}

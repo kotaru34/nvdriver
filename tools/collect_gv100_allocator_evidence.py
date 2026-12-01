@@ -48,6 +48,10 @@ PROFILES = {
     # Remaining direct group-mask / thermal context / selected source25 helpers.
     'group-wait-aux-leaves': (('_nv031395rm', None), ('_nv054118rm', None),
                              ('_nv054119rm', None), ('_nv060498rm', None)),
+    # Direct remaining group mask, thermal lock and source25 bodies.
+    'group-wait-final-leaves': (('_nv031338rm', None), ('_nv052743rm', None),
+                                ('_nv052747rm', None), ('_nv060504rm', None),
+                                ('_nv060505rm', None)),
 }
 
 

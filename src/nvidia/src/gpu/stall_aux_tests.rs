@@ -183,3 +183,124 @@ fn original_irq_aux_thermal_finish_matrix() {
     assert_eq!(f.state_1680, 0x54);
     assert_eq!(f.events, [Event::Enter, Event::Clear, Event::Flag, Event::Call348, Event::Restore(0x123456789abcdef0)]);
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LeafEvent {
+    Lookup(u32), Mask(u32), Missing(u32), Print(u32, u32), Assert(u32),
+    GroupId, Instance, Object(u32), Flag(u32), Call504(u32), Call505(u32),
+}
+#[derive(Default)]
+struct Leaf {
+    events: Vec<LeafEvent>,
+    group: u32,
+    present: bool,
+    mask: u32,
+    instance: u32,
+    flag: u8,
+    status: u32,
+    failure: bool,
+}
+impl Diagnostics for Leaf {
+    fn print(&mut self, module: u32, line: u32, value: Option<u32>) {
+        assert_eq!(value, None);
+        self.events.push(LeafEvent::Print(module, line));
+    }
+    fn assert_failed(&mut self, line: u32) { self.events.push(LeafEvent::Assert(line)); }
+    fn assert_status(&mut self, _: NvStatus, _: u32) { panic!("unexpected status"); }
+}
+impl MemberMaskOwner for Leaf {
+    type Group = u32;
+    fn find_group(&mut self, group: u32) -> Result<Option<u32>, NvStatus> {
+        self.events.push(LeafEvent::Lookup(group));
+        if self.failure { return Err(NvStatus(0x51)); }
+        Ok(self.present.then_some(group))
+    }
+    fn read_member_mask(&mut self, group: u32) -> Result<u32, NvStatus> {
+        self.events.push(LeafEvent::Mask(group)); Ok(self.mask)
+    }
+    fn report_missing_group(&mut self, group: u32) -> Result<(), NvStatus> {
+        self.events.push(LeafEvent::Missing(group)); Ok(())
+    }
+}
+impl GroupOwner for Leaf {
+    fn setup_flags(&mut self) -> Result<u32, NvStatus> { panic!("unexpected flags") }
+    fn group_id(&mut self) -> Result<u32, NvStatus> { self.events.push(LeafEvent::GroupId); Ok(self.group) }
+    fn member_mask(&mut self, group: u32) -> Result<u32, NvStatus> { super::member_mask(self, group) }
+    fn group_state(&mut self, _: u32) -> Result<Option<u8>, NvStatus> { panic!("unexpected state") }
+    fn thread_mask(&mut self) -> Result<Result<u32, NvStatus>, NvStatus> { panic!("unexpected context") }
+}
+#[test]
+fn original_irq_aux_leaf_member_mask() {
+    let mut cases = 0;
+    for group in [0, 31, 32, u32::MAX] {
+        for present in [false, true] {
+            for mask in [0, 1, 0x80000001, u32::MAX] {
+                let mut f = Leaf { group, present, mask, ..Leaf::default() };
+                let expected = if group > 31 {
+                    std::vec![LeafEvent::Print(GROUP_MODULE, 0xe5e), LeafEvent::Assert(0xe5e), LeafEvent::Missing(group)]
+                } else if present {
+                    std::vec![LeafEvent::Lookup(group), LeafEvent::Mask(group)]
+                } else {
+                    std::vec![LeafEvent::Lookup(group), LeafEvent::Missing(group)]
+                };
+                let bits = if group <= 31 && present { mask } else { 0 };
+                assert_eq!(member_mask(&mut f, group), Ok(bits));
+                assert_eq!(f.events, expected);
+                f.events.clear();
+                let mut composed = std::vec![LeafEvent::GroupId];
+                if group > 31 { composed.extend([LeafEvent::Print(GROUP_MODULE, 0x87c), LeafEvent::Assert(0x87c)]); }
+                composed.extend(expected);
+                if bits == 0 { composed.extend([LeafEvent::Print(GROUP_MODULE, 0x8a3), LeafEvent::Assert(0x8a3)]); }
+                assert_eq!(group_size(&mut f), Ok(bits.count_ones()));
+                assert_eq!(f.events, composed);
+                cases += 1;
+            }
+        }
+    }
+    assert_eq!(cases, 32);
+    let mut f = Leaf { failure: true, ..Leaf::default() };
+    assert_eq!(member_mask(&mut f, 0), Err(NvStatus(0x51)));
+    assert_eq!(f.events, [LeafEvent::Lookup(0)]);
+}
+impl Source25Owner for Leaf {
+    type Object = u32;
+    fn canonical_instance(&mut self) -> Result<u32, NvStatus> { self.events.push(LeafEvent::Instance); Ok(self.instance) }
+    fn source25_object(&mut self, instance: u32) -> Result<u32, NvStatus> {
+        self.events.push(LeafEvent::Object(instance));
+        if !self.present { return Err(NvStatus(0x40)); }
+        Ok(instance + 100)
+    }
+    fn flag_238(&mut self, object: u32) -> Result<u8, NvStatus> { self.events.push(LeafEvent::Flag(object)); Ok(self.flag) }
+    fn call_060504(&mut self, object: u32) -> Result<ExecutedStatus, NvStatus> {
+        self.events.push(LeafEvent::Call504(object));
+        if self.failure { return Err(NvStatus(0x51)); }
+        Ok(ExecutedStatus::completed(NvStatus(self.status)))
+    }
+    fn call_060505(&mut self, object: u32) -> Result<ExecutedStatus, NvStatus> {
+        self.events.push(LeafEvent::Call505(object));
+        if self.failure { return Err(NvStatus(0x51)); }
+        Ok(ExecutedStatus::completed(NvStatus(self.status)))
+    }
+}
+#[test]
+fn original_irq_aux_leaf_source25() {
+    for instance in [0, 31] {
+        for flag in [0, 1, 0x80, 0xff] {
+            for status in [0, 0x55] {
+                let mut f = Leaf { instance, flag, status, present: true, ..Leaf::default() };
+                assert_eq!(finish_25(&mut f), Ok(()));
+                assert_eq!(f.events, [LeafEvent::Instance, LeafEvent::Object(instance),
+                    LeafEvent::Flag(instance + 100), if flag != 0 { LeafEvent::Call504(instance + 100) } else { LeafEvent::Call505(instance + 100) }]);
+            }
+        }
+    }
+    let mut f = Leaf { instance: 32, ..Leaf::default() };
+    assert_eq!(finish_25(&mut f), Err(NvStatus(0x40)));
+    assert_eq!(f.events, [LeafEvent::Instance]);
+    let mut f = Leaf::default();
+    assert_eq!(finish_25(&mut f), Err(NvStatus(0x40)));
+    assert_eq!(f.events, [LeafEvent::Instance, LeafEvent::Object(0)]);
+    let mut f = Leaf { present: true, failure: true, flag: 1, ..Leaf::default() };
+    assert_eq!(finish_25(&mut f), Err(NvStatus(0x51)));
+    assert_eq!(f.events, [LeafEvent::Instance, LeafEvent::Object(0), LeafEvent::Flag(100), LeafEvent::Call504(100)]);
+}
