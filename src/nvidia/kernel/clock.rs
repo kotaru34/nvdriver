@@ -2,6 +2,7 @@
 //! or GPU timer access, and therefore does not itself implement timeout::Io.
 extern "C" {
     fn nv_rs_clock_monotonic_ns() -> u64;
+    fn nv_rs_clock_monotonic_raw_ns() -> u64;
     fn nv_rs_clock_tick_resolution_ns() -> u64;
     fn nv_rs_clock_system_time(seconds: *mut u32, microseconds: *mut u32);
 }
@@ -20,5 +21,15 @@ impl LinuxClock {
     }
     pub fn tick_resolution_ns(&mut self) -> u64 {
         unsafe { nv_rs_clock_tick_resolution_ns() }
+    }
+}
+
+/// Actual raw high-resolution clock for _nv049674rm, as used by
+/// stall_dispatch::SourceOwner and TimingOwner. Do not substitute this
+/// for LinuxClock's original coarse OS_TIMER deadline clock.
+pub struct LinuxIrqClock;
+impl LinuxIrqClock {
+    pub fn monotonic_ns(&mut self) -> u64 {
+        unsafe { nv_rs_clock_monotonic_raw_ns() }
     }
 }

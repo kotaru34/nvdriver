@@ -33,6 +33,12 @@ PROFILES = {
     'group-wait-context': (('_nv059515rm', None), ('_nv059518rm', None),
                            ('_nv054098rm', None), ('_nv031390rm', None),
                            ('_nv049674rm', None), (None, 0xb680)),
+    # Resolved direct callees of the context slot dispatcher, and the
+    # actual lock-mask / current identity sources used by admission.
+    'group-wait-context-leaves': ((None, 0xaf5a80), (None, 0xaf5c20),
+                                  (None, 0xaf5cb0), (None, 0xaf5b10),
+                                  ('_nv031391rm', None), ('_nv031420rm', None),
+                                  ('_nv049648rm', None), ('_nv049647rm', None)),
 }
 
 

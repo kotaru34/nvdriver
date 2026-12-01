@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C060 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C061 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C060: [checkpoint](checkpoints/C060.md), [context slot evidence](UVM-01-CONTEXT-SLOT-EVIDENCE.md). C059 two core and 114 original cases PASS; C058 fully accounted for. Original context exchange/restore wrapper evidence and actual existing thread owner audit; 146 new scoped instruction cases and six-target lower collector pending. No new Rust or hardware action; real slot provider not established.
+C061: [checkpoint](checkpoints/C061.md), [context dispatch](UVM-01-CONTEXT-DISPATCH.md). C060 146 original scenarios PASS, six listing hashes/ranges verified. Actual raw IRQ clock separated from coarse timeout clock using same-version open OS function. One new host test, 292 original scenarios, eight-target lower slot collector and production compile pending. No live caller/hardware action.
+
+C060: [checkpoint](checkpoints/C060.md), [context slot evidence](UVM-01-CONTEXT-SLOT-EVIDENCE.md). C059 two core and 114 original cases PASS; C058 fully accounted for. Original context exchange/restore wrapper evidence and actual existing thread owner audit; 146 scoped instruction cases accepted C061; six-target lower archive verified. No new Rust or hardware action; real slot provider not established.
 
 C059: [checkpoint](checkpoints/C059.md), [original entry](UVM-01-ORIGINAL-IRQ-ENTRY.md). C058 three core and 295 scoped original cases accepted, oracle failed MAX rollover expectation. Reopened exact listing: movl immediate PC32 +8 targets same generation dword, resets to zero. Corrected oracle --entry-only and selected safe core admission/rollover. Two Rust tests and 114 scoped instruction cases accepted C060. No live provider/hardware action.
 

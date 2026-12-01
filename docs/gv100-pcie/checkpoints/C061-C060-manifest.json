@@ -1,0 +1,55 @@
+{
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-context",
+  "functions": [
+    {
+      "symbol": "_nv059515rm",
+      "section": ".text",
+      "offset": "0xaf6120",
+      "size": 174,
+      "lines": 55,
+      "sha256": "4a48b19b3c5ca3da7d2272e3d86fd43ccb3e934d7f9537dc5d998e27290e1eac"
+    },
+    {
+      "symbol": "_nv059518rm",
+      "section": ".text",
+      "offset": "0xaf61d0",
+      "size": 189,
+      "lines": 58,
+      "sha256": "ae76b1b8279a3abb6a269af92aadcd4e234fd329b222f1c7530c8b59ddea4bd4"
+    },
+    {
+      "symbol": "_nv054098rm",
+      "section": ".text",
+      "offset": "0x186a0",
+      "size": 144,
+      "lines": 56,
+      "sha256": "20bb14647eff8d53048f92940c5c2f1acac9d997f1ed785a381baffd53f1b573"
+    },
+    {
+      "symbol": "_nv031390rm",
+      "section": ".text",
+      "offset": "0x40e10",
+      "size": 11,
+      "lines": 10,
+      "sha256": "14a5c12de971a9e2788c42b26bb665efed000dc8c3cdddbea489944ce6ae54fd"
+    },
+    {
+      "symbol": "_nv049674rm",
+      "section": ".text",
+      "offset": "0xd5f380",
+      "size": 20,
+      "lines": 15,
+      "sha256": "32124341e6ca5b700617b57a452a5c561fc72b3d7111bdc6cd95e0557b69a96f"
+    },
+    {
+      "symbol": "_nv059478rm",
+      "section": ".text",
+      "offset": "0xb680",
+      "size": 448,
+      "lines": 112,
+      "sha256": "509ee7473ad68df66523559e446686aae37c1e9360d9636dc9b1d144af124540"
+    }
+  ],
+  "scope": "Private static listings only; no native execution or GPU access"
+}

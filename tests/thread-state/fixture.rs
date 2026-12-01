@@ -531,3 +531,23 @@ fn group_wait_thread_timeout_executes_existing_linux_scheduling_routes() {
     drop(registry);
     assert_eq!(unsafe { fixture_outstanding() }, 0);
 }
+
+#[test]
+fn original_irq_clock_separate_from_timeout_domain() {
+    extern "C" { fn fixture_irq_time(now: u64); }
+    let mut coarse = clock::LinuxClock;
+    let mut raw = clock::LinuxIrqClock;
+    for (coarse_ns, raw_ns) in [(0, 0), (1_000_000, 1_234_567),
+        (1_000_000, 2_234_568), (u64::MAX - 1, u64::MAX)] {
+        unsafe {
+            fixture_timeout_time(coarse_ns);
+            fixture_irq_time(raw_ns);
+        }
+        assert_eq!(coarse.monotonic_ns(), coarse_ns);
+        assert_eq!(raw.monotonic_ns(), raw_ns);
+        assert_eq!(coarse.tick_resolution_ns(), 1_000_000);
+    }
+    unsafe { fixture_irq_time(0); }
+    assert_eq!(raw.monotonic_ns(), 0);
+    assert_eq!(coarse.monotonic_ns(), u64::MAX - 1);
+}

@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "exchange_cases": 128,
+  "alias_cases": 4,
+  "restore_cases": 12,
+  "selected_pair_cases": 2,
+  "scope": "Original context exchange/restore wrappers; fixture slot acquisition/release, no actual slot ownership or GPU proof"
+}

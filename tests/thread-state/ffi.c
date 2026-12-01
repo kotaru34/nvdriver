@@ -55,12 +55,14 @@ void nv_rs_gpu_module_put(void) { atomic_fetch_sub(&modules,1); }
 
 /* Deterministic host substitutes for the existing Linux clock/scheduling C ABI.
  * These are not kernel clock or scheduling measurements. */
-static _Thread_local uint64_t timeout_now;
+static _Thread_local uint64_t timeout_now, irq_now;
 static _Thread_local uint32_t timeout_ticks, timeout_delays;
 void fixture_timeout_time(uint64_t now) { timeout_now=now; }
 uint32_t fixture_timeout_ticks(void) { return timeout_ticks; }
 uint32_t fixture_timeout_delays(void) { return timeout_delays; }
 uint64_t nv_rs_clock_monotonic_ns(void) { return timeout_now; }
+void fixture_irq_time(uint64_t now) { irq_now=now; }
+uint64_t nv_rs_clock_monotonic_raw_ns(void) { return irq_now; }
 uint64_t nv_rs_clock_tick_resolution_ns(void) { return 1000000; }
 void nv_rs_clock_system_time(uint32_t *s, uint32_t *us) { *s=0; *us=0; }
 uint32_t nv_rs_os_context(void) { return context; }
