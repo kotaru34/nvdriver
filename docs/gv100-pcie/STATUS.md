@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C031 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C032 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C031: [checkpoint](checkpoints/C031.md), [resource ownership boundary](UVM-01-RESOURCE-OWNERSHIP.md). Actual C030 lower wrapper oracle 504/504 PASS; total 960 original wrapper scenarios with fixtures, no GPU ownership proof. Reviewed resource Free/dup and original PMA scrub fixture limits. Bounded bookkeeping collector profile, 5/5 local fixture tests; target collection pending. No runtime change or repeated validation.
+C032: [checkpoint](checkpoints/C032.md), [channel retirement audit](UVM-01-CHANNEL-RETIREMENT.md). Operator bookkeeping collection manifest 5/5 matches requested targets; archive itself pending private receipt, not a reason to repeat collection. New source evidence: lower scheduler polls can exhaust and return OK; parent destroy can bypass hardware retirement; shared internal VA cursor lacks documented range check. 12/12 static anchor matches, no runtime source or hardware change. Next inspect actual existing archive and original scheduler/descriptor lifetime before selecting common owner/lock and production-connected failure tests.
+
+C031: [checkpoint](checkpoints/C031.md), [resource ownership boundary](UVM-01-RESOURCE-OWNERSHIP.md). Actual C030 lower wrapper oracle 504/504 PASS; total 960 original wrapper scenarios with fixtures, no GPU ownership proof. Reviewed resource Free/dup and original PMA scrub fixture limits. Bounded bookkeeping collector profile, 5/5 local fixture tests; target collection manifest received C032, archive pending. No runtime change or repeated validation.
 
 C030: [checkpoint](checkpoints/C030.md), [physical/virtual parameter contract](UVM-01-ALLOC-PARAMS.md). Actual C029 collector archive verified; three original helper bodies analyzed, physical allocator _nv046773rm resolved; extra proprietary physical-handle bookkeeping found. New lower wrapper oracle 448+56 expected, syntax/CLI only, target pending. No runtime patch or hardware action.
 
