@@ -13,8 +13,10 @@ from collect_gv100_allocator_evidence import DIGEST, collect, digest, select, sy
 from collect_gv100_intr_services import survey, MAX_BODIES, MAX_CODE, MAX_LISTINGS
 
 SPINE_DIGEST = '1bb08d8530410faed1732070f78673c8cad80eed3765cd5e821ecdb3578d51d6'
-# class, original thunk, interface displacement, root-relative slot,
-# object_slot=True means a function pointer in the root, not its vtable.
+# class, original thunk, interface displacement, receiver-relative slot.
+# object_slot=True means a function pointer in the receiver, not its vtable.
+# Pmu is the exception: the thunk subtracts 0x1e0 from interface+0x1e8.
+RECEIVER_OFFSETS = {'Pmu': 0x8}
 ROWS = (
     ('KernelGmmu','_nv003834rm',0xe8,0x128,False),
     ('OBJGMMU','_nv004217rm',0x148,0x170,False),
@@ -81,6 +83,33 @@ def main():
         elf = ELFFile(f)
         regions = [(base, base+int(elf.get_section_by_name(name)['sh_size']))
                    for name,base in original.BASES.items() if name in ('.rodata','.data')]
+    def data(ptr, size):
+        assert any(lo <= ptr and ptr+size <= hi for lo,hi in regions), (hex(ptr),size)
+        return ptr
+
+    def receiver_table(primary, row, displacement):
+        if displacement == 0:
+            return primary
+        # Walk the original class list. Do not copy the primary table into
+        # a non-primary subobject or choose a convenient fixture callback.
+        klass = data(e.q(data(primary,0x18)),0x20)
+        entries = data(e.q(klass+0x18),8)
+        count = e.d(entries)
+        assert count <= 128
+        data(entries,8+8*count)
+        candidates = set()
+        for i in range(count):
+            child = data(e.q(entries+8+8*i),0x18)
+            if e.d(child+0x10) != displacement:
+                continue
+            child_class = data(e.q(child),0x20)
+            if e.d(child_class+4) == int(row['class_id'],16):
+                candidates.add(child)
+        assert len(candidates)==1, (row['class_name'],hex(displacement),[hex(c) for c in sorted(candidates)])
+        return next(iter(candidates))
+
+    pmu_report, = [c for c in report['classes'] if c['class_vtable_rodata_offset']=='0x4dc8a20']
+    assert pmu_report['engine_object_offset_in_allocation']=='0x8'
     targets = [select(records,n,None) for n in EXTRA]
     resolved = []
     counts = {'vtable':0,'report_seeded_object':0,'fixture_only_object':0}
@@ -88,26 +117,35 @@ def main():
         row=by_name[name]
         assert row['register']['symbol']==thunk and int(row['interface_adjustment'],16)==adjustment
         assert row['multiple_matches']==1
-        table = original.BASES['.rodata']+int(row['metadata_rodata'],16)
-        assert any(lo<=table and table+slot+8<=hi for lo,hi in regions)
+        primary = data(original.BASES['.rodata']+int(row['metadata_rodata'],16),0x18)
+        displacement=RECEIVER_OFFSETS.get(name,0)
+        table=receiver_table(primary,row,displacement)
         root=e.allocate(0x800,fill=0xa5)
-        e.wq(root,table)
+        receiver=root+displacement
+        e.wq(root,primary)
+        if displacement:
+            assert e.call('_nv049082rm',root,int(row['class_id'],16))==receiver, name
+            e.wq(receiver,table)
+        interface=row['interface_table']
+        interface_table=data(original.BASES[interface['section']]+int(interface['offset'],16),0x30)
+        e.wq(root+adjustment,interface_table)
+        assert e.call('_nv049082rm',root,0x2271cc)==root+adjustment, name
         entry=None
         if not object_slot:
-            address=e.q(table+slot)
+            address=e.q(data(table+slot,8))
             entry=select(records,None,address-original.BASES['.text'])
             kind='vtable'
         elif name=='OBJDPAUX':
             assert row['metadata_rodata']==dp['class_vtable_rodata_offset']
             entry=select(records,dp['hal_slots']['0x188']['function'],None)
             address=original.BASES['.text']+entry[1]
-            e.wq(root+slot,address)
+            e.wq(receiver+slot,address)
             kind='report_seeded_object'
         else:
             # Unknown real GPIO pointer; exact original thunk still exercised
             # with a hooked fixture function, never treated as actual binding.
             address=e.address_of('_nv037835rm')
-            e.wq(root+slot,address)
+            e.wq(receiver+slot,address)
             kind='fixture_only_object'
         if entry is not None:
             targets.append(entry)
@@ -120,7 +158,7 @@ def main():
                 args[1]=root+adjustment
                 stack=(pattern+6,pattern+7)
                 expected=list(args)
-                expected[1]=expected[4]=root
+                expected[1]=expected[4]=receiver
                 before=e.read(root,0x800)
                 calls=[]
                 def lower(values):
@@ -132,11 +170,16 @@ def main():
                 try:
                     assert e.call(thunk,*args,stack=stack)==result
                     assert calls==[1] and e.read(root,0x800)==before
+                except Exception as error:
+                    raise RuntimeError(f'{name} {thunk}: interface={adjustment:#x}, receiver={displacement:#x}, slot={slot:#x}, target={address:#x}, pattern={pattern:#x}, result={result:#x}') from error
                 finally:
                     e.cpu.hook_del(hook)
                 counts[kind]+=1
         resolved.append({'class':name,'thunk':thunk,'adjustment':hex(adjustment),
-                         'root_slot':hex(slot),'kind':kind,
+                         'receiver_offset':hex(displacement),'thunk_subtraction':hex(adjustment-displacement),
+                         'receiver_table':{'section':next(n for n in ('.rodata','.data') if any(lo==original.BASES[n] and lo<=table<hi for lo,hi in regions)),
+                                           'offset':hex(table-next(lo for lo,hi in regions if lo<=table<hi))},
+                         'receiver_slot':hex(slot),'kind':kind,
                          'target':None if entry is None else
                          {'symbol':entry[0],'offset':hex(entry[1]),'size':entry[2]}})
     # Prioritize core registration bodies, keep discovery entries and report
@@ -166,7 +209,7 @@ def main():
           'spine_sha256':SPINE_DIGEST,'hal_report_sha256':hashlib.sha256(report_blob).hexdigest(),
           'cases':counts,'total_cases':sum(counts.values()),'rows':resolved,
           'functions':kept,'omitted':omitted,'extra_targets':list(EXTRA),
-          'scope':'Original registration thunks on metadata/fixture roots; 23 static vtable targets, DPAUX report-seeded candidate, GPIO unknown real slot; all lower calls intercepted, no registration execution, initialized graph, or GPU proof'}
+          'scope':'Original registration thunks on metadata/fixture roots; 23 static vtable targets (one Pmu subobject), DPAUX report-seeded candidate, GPIO unknown real slot; all lower calls intercepted, no registration execution, initialized graph, or GPU proof'}
     output['manifest.json']=(json.dumps(meta,indent=2)+'\n').encode()
     fd=os.open(a.output,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     try:
