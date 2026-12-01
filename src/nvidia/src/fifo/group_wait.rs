@@ -68,6 +68,7 @@ pub fn fault_buffer_idle(reader: &mut impl FaultBufferReader) -> Result<bool, Nv
 /// view prevents rebuilding that cache while this topology is retained.
 /// This is software publication evidence, not a live GPU/channel lease.
 pub struct GroupTopology<'a> {
+    owner: crate::mmu::engine_cache::Owner,
     records: &'a [crate::mmu::engine_discovery::EngineRecord],
     pbdmas: &'a [u32],
     engines: &'a [u32],
@@ -154,7 +155,7 @@ impl<'a> GroupTopology<'a> {
                 index += 1;
             }
         }
-        Ok(Self { records, pbdmas, engines: &out[..count] })
+        Ok(Self { owner: expected, records, pbdmas, engines: &out[..count] })
     }
 
     pub fn pbdmas(&self) -> &[u32] {
@@ -404,6 +405,139 @@ impl<'a> GroupWait<'a> {
         } else {
             Ok(WaitProgress::Pending(self.phase))
         }
+    }
+}
+
+/// Unresolved live operations must be supplied by the actual serialized owner.
+/// Register and timeout IO share one platform borrow; this does not establish
+/// that the platform itself is a correct GPU/IRQ/clock implementation.
+/// The selected fault service and finish hooks receive the same owned Ring,
+/// not a separately cached GET/PUT, and must preserve its ownership.
+pub trait WaitPlatform<B: crate::mmu::fault_ring::FaultPointers, const N: usize>:
+    crate::gpu::registers::RegisterIo + crate::gpu::timeout::Io
+{
+    fn service_interrupts(
+        &mut self, ring: &mut crate::mmu::fault_ring::Ring<B, N>,
+    ) -> Result<(), NvStatus>;
+    fn yield_now(&mut self) -> Result<(), NvStatus>;
+    fn recover_engine_timeout(&mut self, descriptor: u32) -> Result<(), NvStatus>;
+    fn service_fault_buffer(
+        &mut self, ring: &mut crate::mmu::fault_ring::Ring<B, N>,
+    ) -> Result<(), NvStatus>;
+    fn finish_fault_buffer(
+        &mut self, ring: &mut crate::mmu::fault_ring::Ring<B, N>,
+    ) -> Result<(), NvStatus>;
+    /// Read-side completion check of actual same-owner IRQ/deferred work.
+    /// Must exclude new transfer, not dispatch new work or wait on a worker
+    /// blocked by the current operation lock.
+    fn confirm_fault_irq(&mut self) -> Result<(), NvStatus>;
+}
+
+/// Scoped composition of existing topology, actual Ring and initialized
+/// timeout Session. The caller must retain the real GPU/TSG generation and
+/// all backing/IRQ leases, and serialize against conflicting operations.
+/// This is only usable AFTER confirmed preempt issue. A software GPU ID
+/// comparison is not a proof of physical device identity.
+/// Keep this operation through bounded polls: dropping it does not cancel
+/// or complete the issued request. Do not construct a fresh wait after a
+/// failure or partial poll without checked owner-level recovery.
+pub struct BoundWait<'a, 't, B, P, const N: usize> {
+    wait: GroupWait<'a>,
+    services: BoundServices<'a, 't, B, P, N>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BindError {
+    TimeoutNotStarted,
+    TimeoutGpuMismatch,
+    Wait(WaitError),
+}
+
+impl<'a, 't: 'a, B, P, const N: usize> BoundWait<'a, 't, B, P, N>
+where
+    B: crate::mmu::fault_ring::FaultPointers,
+    P: WaitPlatform<B, N>,
+{
+    pub fn new(
+        topology: &'a GroupTopology<'t>,
+        tsg: u32,
+        chid: u32,
+        timeout: &'a mut crate::gpu::timeout::Session,
+        ring: &'a mut crate::mmu::fault_ring::Ring<B, N>,
+        platform: &'a mut P,
+    ) -> Result<Self, BindError> {
+        if timeout.gpu_id() != Some(topology.owner.gpu()) {
+            return Err(BindError::TimeoutGpuMismatch);
+        }
+        if !timeout.is_started() {
+            return Err(BindError::TimeoutNotStarted);
+        }
+        let wait = topology.wait(tsg, chid).map_err(BindError::Wait)?;
+        Ok(Self {
+            wait,
+            services: BoundServices { topology, timeout, ring, platform },
+        })
+    }
+
+    pub fn poll(&mut self, budget: core::num::NonZeroU32) -> Result<WaitProgress, WaitError> {
+        self.wait.poll(&mut self.services, budget)
+    }
+}
+
+struct BoundServices<'a, 't, B, P, const N: usize> {
+    topology: &'a GroupTopology<'t>,
+    timeout: &'a mut crate::gpu::timeout::Session,
+    ring: &'a mut crate::mmu::fault_ring::Ring<B, N>,
+    platform: &'a mut P,
+}
+
+impl<B: crate::mmu::fault_ring::FaultPointers, P, const N: usize> FaultBufferReader
+    for BoundServices<'_, '_, B, P, N>
+{
+    fn counter(&mut self) -> Result<u64, NvStatus> {
+        self.ring.counter()
+    }
+    fn get(&mut self) -> Result<u32, NvStatus> {
+        self.ring.get()
+    }
+    fn put(&mut self) -> Result<u32, NvStatus> {
+        self.ring.put()
+    }
+}
+
+impl<B, P, const N: usize> WaitServices for BoundServices<'_, '_, B, P, N>
+where
+    B: crate::mmu::fault_ring::FaultPointers,
+    P: WaitPlatform<B, N>,
+{
+    fn pbdma_status(&mut self, id: u32) -> Result<u32, NvStatus> {
+        self.topology.read_pbdma_status(self.platform, id)
+    }
+    fn engine_status(&mut self, descriptor: u32) -> Result<u32, NvStatus> {
+        self.topology.read_engine_status(self.platform, descriptor)
+    }
+    fn service_interrupts(&mut self) -> Result<(), NvStatus> {
+        self.platform.service_interrupts(self.ring)
+    }
+    fn yield_now(&mut self) -> Result<(), NvStatus> {
+        WaitPlatform::yield_now(self.platform)
+    }
+    fn check_timeout(&mut self, source_line: u32) -> Result<NvStatus, NvStatus> {
+        // Never begin or reset in this adapter; preserve caller's token.
+        self.timeout.check(self.platform, source_line)
+    }
+    fn recover_engine_timeout(&mut self, descriptor: u32) -> Result<(), NvStatus> {
+        self.platform.recover_engine_timeout(descriptor)
+    }
+    fn service_fault_buffer(&mut self) -> Result<(), NvStatus> {
+        self.platform.service_fault_buffer(self.ring)
+    }
+    fn finish_fault_buffer(&mut self) -> Result<(), NvStatus> {
+        self.platform.finish_fault_buffer(self.ring)
+    }
+    fn confirm_fault_completion(&mut self) -> Result<(), NvStatus> {
+        let platform = &mut *self.platform;
+        self.ring.confirm_deferred_irq(|| platform.confirm_fault_irq())
     }
 }
 

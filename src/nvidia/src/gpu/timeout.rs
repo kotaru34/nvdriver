@@ -93,6 +93,10 @@ impl Session {
     pub const fn gpu_id(&self) -> Option<GpuId> {
         self.data.gpu
     }
+    /// A caller may borrow an existing session without restarting its token.
+    pub fn is_started(&self) -> bool {
+        self.token.is_some()
+    }
     pub fn begin<I: Io>(&mut self, io: &mut I) -> Result<NonZeroU32, NvStatus> {
         self.begin_with(io, 0, 0)
     }

@@ -409,3 +409,239 @@ fn group_wait_deferred_irq_rejects_failed_transfer_and_handler() {
     assert!(r.failed_packet().is_some());
     assert_eq!(r.queued(), 2);
 }
+
+use crate::fifo::group_wait::{BindError, BoundWait, GroupTopology, WaitError,
+    WaitPhase, WaitPlatform, WaitProgress};
+use crate::gpu::{registers::RegisterIo, timeout};
+use crate::mmu::{engine_cache::EngineCache, engine_discovery::Topology};
+use core::num::NonZeroU32;
+
+#[derive(Default)]
+struct BoundFixture {
+    reads: Vec<u32>,
+    now: u64,
+    tick_reads: usize,
+    clock_reads: usize,
+    interrupts: usize,
+    yields: usize,
+    journal: Vec<u32>,
+    fault_services: usize,
+    finishes: usize,
+    confirms: usize,
+    busy_once: bool,
+    irq_error: bool,
+}
+
+impl RegisterIo for BoundFixture {
+    fn read32(&mut self, address: u32) -> Result<u32, NvStatus> {
+        let first = !self.reads.contains(&address);
+        self.reads.push(address);
+        assert!(matches!(address, 0x3080 | 0x2640));
+        Ok(if self.busy_once && first { 0x3020 } else { 0 })
+    }
+    fn write32(&mut self, _: u32, _: u32) -> Result<(), NvStatus> {
+        panic!("wait must not issue preempt")
+    }
+}
+
+impl timeout::Io for BoundFixture {
+    fn monotonic_ns(&mut self) -> Result<u64, NvStatus> {
+        self.clock_reads += 1;
+        Ok(self.now)
+    }
+    fn tick_resolution_ns(&mut self) -> Result<u64, NvStatus> {
+        self.tick_reads += 1;
+        Ok(0)
+    }
+    fn gpu_state(&mut self, gpu: timeout::GpuId) -> Result<timeout::GpuState, NvStatus> {
+        assert_eq!(gpu, timeout::GpuId(7));
+        Ok(timeout::GpuState {
+            attached_915: true, reset_917: false, reset_918: 0,
+            reset_926: false, emulation_90e: false, timer_present: true,
+        })
+    }
+    fn timer_candidates(&mut self, _: timeout::GpuId) -> Result<timeout::TimerCandidates, NvStatus> {
+        panic!("unexpected GPU timer")
+    }
+    fn gpu_time_ns(&mut self, _: timeout::GpuId) -> Result<u64, NvStatus> {
+        panic!("unexpected GPU clock")
+    }
+    fn gpu_delay_ns(&mut self, _: timeout::GpuId, _: u64) -> Result<(), NvStatus> {
+        panic!("unexpected GPU delay")
+    }
+    fn os_delay_us(&mut self, _: u32) -> Result<(), NvStatus> {
+        panic!("unexpected OS delay")
+    }
+    fn yield_cpu(&mut self, _: Option<timeout::GpuId>, _: bool) -> Result<(), NvStatus> {
+        panic!("timeout flags bypass implicit yield")
+    }
+    fn thread_timeout(&mut self, _: Option<timeout::GpuId>) -> Result<NvStatus, NvStatus> {
+        panic!("timeout flags bypass thread state")
+    }
+    fn journal_timeout(&mut self, gpu: Option<timeout::GpuId>, line: u32) -> Result<(), NvStatus> {
+        assert_eq!(gpu, Some(timeout::GpuId(7)));
+        self.journal.push(line);
+        Ok(())
+    }
+    fn log_gpu_deadline(&mut self, _: u64, _: u64) -> Result<(), NvStatus> {
+        panic!("unexpected GPU deadline")
+    }
+}
+
+impl WaitPlatform<Memory, 4> for BoundFixture {
+    fn service_interrupts(&mut self, _: &mut Ring<Memory, 4>) -> Result<(), NvStatus> {
+        self.interrupts += 1;
+        Ok(())
+    }
+    fn yield_now(&mut self) -> Result<(), NvStatus> {
+        self.yields += 1;
+        self.now += 400;
+        Ok(())
+    }
+    fn recover_engine_timeout(&mut self, _: u32) -> Result<(), NvStatus> {
+        panic!("unexpected recovery")
+    }
+    fn service_fault_buffer(&mut self, r: &mut Ring<Memory, 4>) -> Result<(), NvStatus> {
+        self.fault_services += 1;
+        // Real Ring transfer; only the hardware packet/register fixture is simulated.
+        assert_eq!(r.copy_nonpolling(), Ok(1));
+        r.backing.hw_get = 1;
+        Ok(())
+    }
+    fn finish_fault_buffer(&mut self, r: &mut Ring<Memory, 4>) -> Result<(), NvStatus> {
+        self.finishes += 1;
+        let mut handler = Handler::new();
+        r.process(&mut handler).map_err(|_| NvStatus(0x40))?;
+        assert_eq!(handler.packets.len(), 1);
+        Ok(())
+    }
+    fn confirm_fault_irq(&mut self) -> Result<(), NvStatus> {
+        self.confirms += 1;
+        if self.irq_error { Err(NvStatus(0x55)) } else { Ok(()) }
+    }
+}
+
+fn bound_cache() -> EngineCache<4> {
+    // Existing constructor's GR row encoding; selected runlist 2, tag 0.
+    let mut t = Topology::EMPTY;
+    t.pbdma_count = 1;
+    t.fault_id_base = 0x20;
+    t.runlist_masks[0] = 1 << 2;
+    t.device_words[..3].copy_from_slice(&[2151744062, 2147483651, 133]);
+    let mut cache = EngineCache::<4>::new(timeout::GpuId(7)).unwrap();
+    cache.construct(cache.owner(), &t).unwrap();
+    cache
+}
+
+fn bound_timeout(gpu: u32) -> timeout::Session {
+    timeout::Session::new(timeout::Data {
+        default_us: 1,
+        default_flags: timeout::OS_TIMER,
+        gpu: Some(timeout::GpuId(gpu)),
+    }, NonZeroU32::new(1).unwrap())
+}
+fn bound_start(session: &mut timeout::Session, f: &mut BoundFixture) {
+    session.begin_with(f, 1, timeout::OS_TIMER | timeout::BYPASS_THREAD_STATE
+        | timeout::BYPASS_CPU_YIELD).unwrap();
+}
+fn bound_ring() -> Ring<Memory, 4> {
+    let mut m = Memory::new();
+    m.packets[1] = Packet::default();
+    m.packets[2] = Packet::default();
+    m.hw_put = 1;
+    ring::<4>(m, 0)
+}
+fn budget(n: u32) -> NonZeroU32 { NonZeroU32::new(n).unwrap() }
+
+#[test]
+fn group_wait_bound_shared_timeout_across_all_three_phases() {
+    let cache = bound_cache();
+    let view = cache.published(cache.owner()).unwrap();
+    let mut scratch = [0; 1];
+    let topology = GroupTopology::from_cache(&view, cache.owner(), 2, &mut scratch).unwrap();
+    let mut session = bound_timeout(7);
+    let mut f = BoundFixture { busy_once: true, ..BoundFixture::default() };
+    let mut r = bound_ring();
+    bound_start(&mut session, &mut f);
+    let mut op = BoundWait::new(&topology, 32, 64, &mut session, &mut r, &mut f).unwrap();
+    for phase in [WaitPhase::Pbdma(0), WaitPhase::Engine(0),
+        WaitPhase::Engine(0), WaitPhase::Fault] {
+        assert_eq!(op.poll(budget(1)), Ok(WaitProgress::Pending(phase)));
+    }
+    // Yield +400ns in each busy phase. One 1us deadline, not three timers.
+    let error = Err(WaitError::TimedOut(WaitPhase::Fault));
+    assert_eq!(op.poll(budget(1)), error);
+    assert_eq!(op.poll(budget(8)), error);
+    drop(op);
+    assert_eq!(f.tick_reads, 1);
+    assert_eq!(f.clock_reads, 4);
+    assert_eq!(f.journal, vec![0x53d]);
+    assert_eq!(f.interrupts, 2);
+    assert_eq!(f.yields, 3);
+    assert_eq!(f.fault_services, 1);
+    assert_eq!(f.finishes, 0);
+    assert_eq!(f.confirms, 0);
+    assert_eq!(f.reads, vec![0x3080, 0x3080, 0x2640, 0x2640]);
+    assert!(r.pending());
+    assert_eq!(r.queued(), 1);
+}
+
+#[test]
+fn group_wait_bound_admission_and_checked_completion() {
+    let cache = bound_cache();
+    let view = cache.published(cache.owner()).unwrap();
+    let mut scratch = [0; 1];
+    let topology = GroupTopology::from_cache(&view, cache.owner(), 2, &mut scratch).unwrap();
+    let mut f = BoundFixture::default();
+    let mut r = bound_ring();
+    let mut foreign = bound_timeout(8);
+    assert_eq!(BoundWait::new(&topology, 32, 64, &mut foreign, &mut r, &mut f).err(),
+        Some(BindError::TimeoutGpuMismatch));
+    let mut session = bound_timeout(7);
+    assert_eq!(BoundWait::new(&topology, 32, 64, &mut session, &mut r, &mut f).err(),
+        Some(BindError::TimeoutNotStarted));
+    assert!(f.reads.is_empty());
+    bound_start(&mut session, &mut f);
+    let mut op = BoundWait::new(&topology, 32, 64, &mut session, &mut r, &mut f).unwrap();
+    assert_eq!(op.poll(budget(4)), Ok(WaitProgress::Complete));
+    assert_eq!(op.poll(budget(1)), Ok(WaitProgress::Complete));
+    drop(op);
+    assert_eq!(f.fault_services, 1);
+    assert_eq!(f.finishes, 1);
+    assert_eq!(f.confirms, 1);
+    assert_eq!(f.tick_reads, 1);
+    assert_eq!(r.queued(), 0);
+    assert!(!r.pending());
+}
+
+#[test]
+fn group_wait_bound_old_deferred_work_and_irq_error_block_completion() {
+    let cache = bound_cache();
+    let view = cache.published(cache.owner()).unwrap();
+    let mut scratch = [0; 1];
+    let topology = GroupTopology::from_cache(&view, cache.owner(), 2, &mut scratch).unwrap();
+    for queued in [true, false] {
+        let mut f = BoundFixture { irq_error: true, ..BoundFixture::default() };
+        let mut r = bound_ring();
+        assert_eq!(r.copy_nonpolling(), Ok(1));
+        r.backing.hw_get = 1;
+        if !queued {
+            r.process(&mut Handler::new()).unwrap();
+        }
+        let mut session = bound_timeout(7);
+        bound_start(&mut session, &mut f);
+        let mut op = BoundWait::new(&topology, 32, 64, &mut session, &mut r, &mut f).unwrap();
+        let error = Err(WaitError::Provider {
+            phase: WaitPhase::Fault,
+            status: NvStatus(if queued { 0x40 } else { 0x55 }),
+        });
+        assert_eq!(op.poll(budget(3)), error);
+        assert_eq!(op.poll(budget(1)), error);
+        drop(op);
+        assert_eq!(f.confirms, usize::from(!queued));
+        assert_eq!(f.finishes, 0);
+        assert_eq!(f.fault_services, 0);
+        assert!(r.pending());
+        assert_eq!(r.queued(), usize::from(queued));
+    }
+}
