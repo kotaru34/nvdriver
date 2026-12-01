@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C074 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C075 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C074: [checkpoint](checkpoints/C074.md), [runtime admission diagnostic](UVM-01-RUNTIME-ADMISSION-DIAG.md). C073 original150/150 PASS (archive not received). Cumulative7796 original,56 core,18 host. Reprioritize actual SYS/GPFIFO mapping, CE bind, runlist/cache and tracker path; default-off bounded production trace records lost results and existing poll transport/exhaustion without changing return codes or hardware sequence. Build/static gate pending. Peripheral registration research deferred. No module load/GPU action.
+C075: [checkpoint](checkpoints/C075.md), [critical registration and admission gate](UVM-01-CRITICAL-ADMISSION-GATE.md). C074 production11/11 PASS stack1000/1024 parameter present; C073 archive verified27/27 listings, 3089 instruction addresses. Cumulative7796 original,56 core,18 host. Actual FIFO/CE/GMMU/UVM/GR registration contracts documented. Offline admission log reader 5 local tests PASS. No kernel changes since C074. Refresh host-only26 and isolated remaining gates before reviewed physical experiment; no GPU action.
+
+C074: [checkpoint](checkpoints/C074.md), [runtime admission diagnostic](UVM-01-RUNTIME-ADMISSION-DIAG.md). C073 original150/150 PASS (archive not received). Cumulative7796 original,56 core,18 host. Reprioritize actual SYS/GPFIFO mapping, CE bind, runlist/cache and tracker path; default-off bounded production trace records lost results and existing poll transport/exhaustion without changing return codes or hardware sequence. Build/static gate PASS C075. Peripheral registration research deferred. No module load/GPU action.
 
 C073: [checkpoint](checkpoints/C073.md). C072 oracle FAILED at Pmu _nv004693rm+0x15, root+8 receiver not initialized. Re-read all25 C071 listings: 22 primary vtables, one Pmu non-primary vtable, two object slots. Actual nominal metadata resolution + original cast checks added, no fabricated Pmu callback; 150 cases PASS C074; cumulative7796 original,56 core,18 host. No runtime/GPU action.
 

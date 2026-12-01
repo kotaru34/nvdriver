@@ -1,0 +1,39 @@
+{
+  "accepted_checkpoint": "C074",
+  "tested_commit": "e79d8c9907614924b4d05824cad01326ff18792e",
+  "scope": "operator-reported static build and modinfo; no artifact hash supplied; private C073 listing verification",
+  "passed": true,
+  "checks": {
+    "no_unresolved_private_or_Rust_runtime_symbols": true,
+    "no_unsupported_GOT_relocations": true,
+    "no_SIMD_x87_registers": true,
+    "no_Rust_unwind_sections": true,
+    "bounded_fixed_function_stack": true,
+    "no_dynamic_RSP_subtraction": true,
+    "no_RSP_redzone_reference": true,
+    "endbr64_at_data_relocation_targets": true,
+    "protocol_exports_present": true,
+    "distinct_diagnostic_module_name": true,
+    "no_PCI_aliases": true
+  },
+  "largest_stack": 1000,
+  "functions_without_endbr": 1703,
+  "data_relocations_to_code": 10809,
+  "data_relocation_targets_without_endbr": 10809,
+  "data_relocations_pointing_inside_a_function": 10607,
+  "parameter": "uvm_admission_trace:Opt-in bounded UVM admission observations; not completion (bool)",
+  "archive": {
+    "bytes": 26841,
+    "sha256": "57980941e78f7f42b056485e9e6ba6f140d9cf7b9701037b450cd8edd475d6d5",
+    "members": 28,
+    "verified_listings": 27,
+    "instruction_addresses": 3089,
+    "symbol_bytes": 15687
+  },
+  "cumulative": {
+    "original_cases": 7796,
+    "core": 56,
+    "host": 18
+  },
+  "local_parser_tests": 5
+}
