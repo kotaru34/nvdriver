@@ -27,6 +27,8 @@ mod thread;
 mod thread_state;
 #[path = "../../src/nvidia/kernel/timeout_runtime.rs"]
 mod timeout_runtime;
+#[path = "../../src/nvidia/src/mmu/engine_cache_vectors.rs"]
+mod topology_vectors;
 use core::{
     ffi::c_void,
     mem::MaybeUninit,
@@ -58,6 +60,10 @@ extern "C" {
     fn fixture_boot_config(boot4: u32, fail_at: u32);
     fn fixture_boot_reads() -> u32;
     fn fixture_boot_offset(index: u32) -> u64;
+    fn fixture_topology_config(pci: *mut c_void, cfg: u32, masks: *const u32,
+                               words: *const u32, fail_at: u32);
+    fn fixture_topology_reads() -> u32;
+    fn fixture_topology_offset(index: u32) -> u64;
 }
 struct Counts {
     destroyed: AtomicU32,
@@ -513,6 +519,145 @@ fn group_wait_canonical_timeout_metadata_and_retained_owner() {
         drop(lb);
         assert_eq!(ca.destroyed.load(Ordering::Acquire), 1);
         assert_eq!(cb.destroyed.load(Ordering::Acquire), 1);
+    }
+    teardown();
+}
+
+unsafe fn select_topology(pci: *mut c_void, fail_at: u32) {
+    let (cfg, masks, words, _, _) = topology_vectors::V100;
+    fixture_topology_config(pci, cfg, masks.as_ptr(), words.as_ptr(), fail_at);
+}
+
+#[test]
+fn group_wait_retained_topology_epoch_and_scoped_between() {
+    let _lock = LOCK.lock().unwrap();
+    setup();
+    unsafe {
+        let (a, pa, ca) = make();
+        let (b, pb, cb) = make();
+        let la = gpu::GpuLease::acquire_pinned(a).unwrap();
+        let lb = gpu::GpuLease::acquire_pinned(b).unwrap();
+        let mut ga = la.lock_register_io().unwrap();
+        let mut gb = lb.lock_register_io().unwrap();
+        device_software::prepare(&la, &mut ga).unwrap();
+        device_software::prepare(&lb, &mut gb).unwrap();
+        let ka = device_software::with(&la, &mut ga, |v| v.timeout_key()).unwrap();
+        let kb = device_software::with(&lb, &mut gb, |v| v.timeout_key()).unwrap();
+        assert_ne!(ka, kb);
+        let before = fixture_fault_cpu_live();
+        select_topology(pa, 0);
+        assert!(device_software::with_bringup_topology(&la, &mut gb, ka, |_, _| ()).is_err());
+        assert_eq!(device_software::with_bringup_topology(&la, &mut ga, kb, |_, _| ()), Err(-19));
+        assert_eq!(device_software::with_published_topology(&la, &mut ga, ka, |_, _| ()), Err(-2));
+        assert_eq!(fixture_topology_reads(), 0);
+        let first = device_software::with_bringup_topology(&la, &mut ga, ka, |guard, table| {
+            let (published, count) = table.unwrap();
+            let (_, _, _, expected, software_source) = topology_vectors::V100;
+            assert_eq!(count, 14);
+            assert_eq!(published.owner().gpu(), ka);
+            assert_eq!(published.software_source(), software_source);
+            assert_eq!(published.records().len() * 100, expected.len());
+            for (record, bytes) in published.records().iter().zip(expected.chunks_exact(100)) {
+                assert_eq!(&record.to_bytes()[..], bytes);
+            }
+            // Real GR/PMU Between callbacks reenter the other graph fields.
+            assert_eq!(device_software::with(&la, guard, |v| v.timeout_key()).unwrap(), ka);
+            assert_eq!(device_software::with_bringup_topology(&la, guard, ka, |_, _| ()), Err(-16));
+            assert_eq!(device_software::with_published_topology(&la, guard, ka, |_, _| ()), Err(-16));
+            published.owner()
+        }).unwrap();
+        assert_eq!(fixture_topology_reads(), 80);
+        assert_eq!(fixture_topology_offset(0), 0x2004);
+        for i in 0..14 {
+            assert_eq!(fixture_topology_offset(1 + i), 0x2390 + u64::from(i) * 4);
+        }
+        assert_eq!(fixture_topology_offset(15), 0x2004);
+        for i in 0..64 {
+            assert_eq!(fixture_topology_offset(16 + i), 0x22700 + u64::from(i) * 4);
+        }
+        assert_eq!(fixture_fault_cpu_live(), before + 1);
+        assert_eq!(device_software::with_published_topology(&la, &mut ga, ka, |p, n| (p.owner(), n)),
+                   Ok((first, 14)));
+        assert_eq!(fixture_topology_reads(), 80);
+        // Replace the physical vector with a smaller original constructor
+        // vector; inactive old masks must never affect published rows.
+        let (words, expected, software_source) = topology_vectors::VECTORS[0];
+        let mut masks = [0u32; 16];
+        masks[0] = (1 << 2) | (1 << 3) | (1 << 4);
+        masks[1] = 1 << 3;
+        fixture_topology_config(pa, 0x200002, masks.as_ptr(), words.as_ptr(), 0);
+        let second = device_software::with_bringup_topology(&la, &mut ga, ka, |_, p| {
+            let (published, count) = p.unwrap();
+            assert_eq!(count, 2);
+            assert_eq!(published.software_source(), software_source);
+            assert_eq!(published.records().len() * 100, expected.len());
+            for (record, bytes) in published.records().iter().zip(expected.chunks_exact(100)) {
+                assert_eq!(&record.to_bytes()[..], bytes);
+            }
+            published.owner()
+        }).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(fixture_topology_reads(), 68);
+        assert_eq!(fixture_fault_cpu_live(), before + 1);
+        select_topology(pb, 0);
+        let other = device_software::with_bringup_topology(&lb, &mut gb, kb, |_, p| p.unwrap().0.owner()).unwrap();
+        assert_ne!(second, other);
+        assert_eq!(fixture_fault_cpu_live(), before + 2);
+        assert_eq!(device_software::with_published_topology(&la, &mut ga, ka, |p, _| p.owner()), Ok(second));
+        gpu::nv_rs_gpu_mark_removed(a);
+        assert!(device_software::with_published_topology(&la, &mut ga, ka, |_, _| ()).is_err());
+        select_topology(core::ptr::null_mut(), 0);
+        drop(gb);
+        drop(ga);
+        remove(a, pa);
+        remove(b, pb);
+        drop(la);
+        drop(lb);
+        assert_eq!(ca.destroyed.load(Ordering::Acquire), 1);
+        assert_eq!(cb.destroyed.load(Ordering::Acquire), 1);
+    }
+    teardown();
+}
+
+#[test]
+fn group_wait_retained_topology_failure_and_cleanup_retry() {
+    let _lock = LOCK.lock().unwrap();
+    setup();
+    unsafe {
+        let (raw, pci, counts) = make();
+        let lease = gpu::GpuLease::acquire_pinned(raw).unwrap();
+        let mut guard = lease.lock_register_io().unwrap();
+        device_software::prepare(&lease, &mut guard).unwrap();
+        let key = device_software::with(&lease, &mut guard, |v| v.timeout_key()).unwrap();
+        let before = fixture_fault_cpu_live();
+        select_topology(pci, 0);
+        fixture_cpu_alloc_at(1);
+        assert_eq!(device_software::with_bringup_topology(&lease, &mut guard, key, |_, _| ()), Err(-12));
+        fixture_cpu_alloc_at(0);
+        assert_eq!(fixture_topology_reads(), 0);
+        assert_eq!(fixture_fault_cpu_live(), before);
+        let first = device_software::with_bringup_topology(&lease, &mut guard, key, |_, table| table.unwrap().0.owner()).unwrap();
+        select_topology(pci, 3);
+        assert_eq!(device_software::with_bringup_topology(&lease, &mut guard, key, |_, table| table.is_none()), Ok(true));
+        assert_eq!(fixture_topology_reads(), 3);
+        assert_eq!(device_software::with_published_topology(&lease, &mut guard, key, |_, _| ()), Err(-95));
+        assert_eq!(fixture_fault_cpu_live(), before + 1);
+        select_topology(pci, 0);
+        let recovered = device_software::with_bringup_topology(&lease, &mut guard, key, |_, table| table.unwrap().0.owner()).unwrap();
+        assert_ne!(first, recovered);
+        assert_eq!(fixture_fault_cpu_live(), before + 1);
+        assert_eq!(fixture_topology_reads(), 80);
+        select_topology(core::ptr::null_mut(), 0);
+        drop(guard);
+        fixture_cpu_free_at(1);
+        remove(raw, pci);
+        drop(lease);
+        assert_eq!(counts.destroyed.load(Ordering::Acquire), 0);
+        assert_eq!(counts.retries.load(Ordering::Acquire), 1);
+        assert_eq!(fixture_fault_cpu_live(), before + 1);
+        fixture_cpu_free_at(0);
+        gpu::nv_rs_gpu_retry_cleanup(raw);
+        assert_eq!(counts.destroyed.load(Ordering::Acquire), 1);
     }
     teardown();
 }

@@ -10,6 +10,7 @@ use crate::{
     timeout_runtime::{Identity as TimeoutIdentity, Record},
 };
 use core::{
+    cell::{Cell, UnsafeCell},
     ffi::c_void,
     mem::{self, ManuallyDrop, MaybeUninit},
     num::NonZeroU64,
@@ -22,7 +23,14 @@ use nv_rs_core::gpu::{
     pf_construct::{Identity, PciSelection, Profile},
     timeout::GpuId,
 };
-use nv_rs_core::hardware::BootRegisters;
+use nv_rs_core::{
+    gpu::RuntimeVariant,
+    hardware::BootRegisters,
+    mmu::{
+        engine_cache::{EngineCache, Published, State as CacheState},
+        engine_discovery::Topology,
+    },
+};
 extern "C" {
     fn nv_rs_clock_store_process_context() -> bool;
     fn nv_rs_clock_store_alloc(bytes: usize) -> *mut c_void;
@@ -76,6 +84,30 @@ impl DeviceContext {
         Ok(())
     }
 }
+// Separate allocation, owned by Stored, because FIFO Between callbacks
+// reenter the other fields of the canonical software graph. No borrow of
+// Stored survives those callbacks. The actual operation mutex serializes
+// this Cell, and the scoped busy flag rejects same-task nested cache access.
+// All-zero is valid for both core types and the Cell/UnsafeCell wrappers.
+struct RetainedTopology {
+    busy: Cell<bool>,
+    cache: UnsafeCell<EngineCache<22>>,
+    scratch: UnsafeCell<Topology>,
+}
+struct TopologyBorrow<'a>(&'a Cell<bool>);
+impl Drop for TopologyBorrow<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+impl RetainedTopology {
+    fn borrow(&self) -> Result<TopologyBorrow<'_>, i32> {
+        if self.busy.replace(true) {
+            return Err(-16);
+        }
+        Ok(TopologyBorrow(&self.busy))
+    }
+}
 struct Stored {
     phase: Phase,
     logical: Option<NonZeroU64>,
@@ -87,6 +119,7 @@ struct Stored {
     context: Option<DeviceContext>,
     platform: Option<PlatformReference>,
     record: Record,
+    topology: Option<NonNull<c_void>>,
     last: Option<Error>,
 }
 static OPERATIONS: SoftwareOperations = SoftwareOperations {
@@ -116,6 +149,7 @@ impl Stored {
         ptr::addr_of_mut!((*p).context).write(None);
         ptr::addr_of_mut!((*p).platform).write(None);
         ptr::addr_of_mut!((*p).record).write(Record::new());
+        ptr::addr_of_mut!((*p).topology).write(None);
         ptr::addr_of_mut!((*p).last).write(None);
         Ok(raw)
     }
@@ -234,6 +268,15 @@ impl Stored {
 unsafe fn close_children(allocation: NonNull<c_void>) -> Result<(), i32> {
     let stored = &mut *allocation.cast::<Stored>().as_ptr();
     stored.phase = Phase::Closing;
+    // Final GPU cleanup has no live lease/operation borrow. A failed free
+    // retains the exact allocation in the normal owner retry path.
+    if let Some(raw) = stored.topology {
+        let code = nv_rs_clock_store_free(raw.as_ptr());
+        if code != 0 {
+            return Err(code);
+        }
+        stored.topology = None;
+    }
     if let Some(context) = &mut stored.context {
         context.close()?;
     }
@@ -248,7 +291,11 @@ unsafe fn close_children(allocation: NonNull<c_void>) -> Result<(), i32> {
 }
 unsafe fn finish(allocation: NonNull<c_void>) -> Result<(), i32> {
     let stored = &mut *allocation.cast::<Stored>().as_ptr();
-    if stored.parent_initialized || stored.context.is_some() || stored.platform.is_some() {
+    if stored.parent_initialized
+        || stored.context.is_some()
+        || stored.platform.is_some()
+        || stored.topology.is_some()
+    {
         return Err(-16);
     }
     if stored.instance.is_some() {
@@ -421,6 +468,7 @@ pub struct View<'a> {
     pub record: &'a mut Record,
     pub platform: &'a mut PlatformReference,
     identity: &'a PinnedIdentity,
+    topology: &'a mut Option<NonNull<c_void>>,
     pub context_logical: NonZeroU64,
 }
 impl View<'_> {
@@ -529,6 +577,108 @@ impl<J: FnMut(GpuId, u32) -> Result<(), NvStatus>> crate::scheduling::TimeoutGpu
     }
 }
 
+// This pointer never escapes the owner-scoped accessors below. In particular,
+// no reference into Stored (including its slot) survives into a Between call.
+unsafe fn topology_pointer(
+    gpu: &GpuLease,
+    guard: &mut LockedGpuRegisters,
+    expected: GpuId,
+    create: bool,
+) -> Result<NonNull<RetainedTopology>, i32> {
+    with(gpu, guard, |view| {
+        if view.timeout_key() != expected {
+            return Err(-19);
+        }
+        let raw = match *view.topology {
+            Some(raw) => raw,
+            None if create => {
+                if !nv_rs_clock_store_process_context() {
+                    return Err(-11);
+                }
+                let raw = NonNull::new(nv_rs_clock_store_alloc(
+                    mem::size_of::<RetainedTopology>(),
+                )).ok_or(-12)?;
+                // Retain even on an allocator alignment failure.
+                *view.topology = Some(raw);
+                raw
+            }
+            None => return Err(-2),
+        };
+        if !(raw.as_ptr() as usize).is_multiple_of(mem::align_of::<RetainedTopology>()) {
+            return Err(-22);
+        }
+        Ok(raw.cast())
+    }).map_err(|error| error.kernel)?
+}
+
+/// Fresh discovery for the existing early FIFO load/Between/unload stage.
+/// Exactly one cache allocation stays with this GPU after the stage. Preserve
+/// the previous fresh-read behavior on each invocation, with a new cache
+/// owner token; no old publication may survive across an epoch. A failed
+/// discovery leaves private staging and passes None, as the previous path
+/// did. It does not publish a previous successful table instead.
+/// # Safety
+/// Caller holds the actual same-GPU operation guard, power and selected PF
+/// HAL admission. Only the early bring-up stage (no live cache/engine users)
+/// may request a new epoch. Callbacks may reuse guard and reenter other
+/// software fields but must not release the guard or violate lock order.
+/// Publication is CPU metadata, NOT a GPU/TSG/IRQ readiness or release token.
+pub(crate) unsafe fn with_bringup_topology<R>(
+    gpu: &GpuLease,
+    guard: &mut LockedGpuRegisters,
+    expected: GpuId,
+    body: impl for<'a> FnOnce(&mut LockedGpuRegisters, Option<(Published<'a>, u8)>) -> R,
+) -> Result<R, i32> {
+    let raw = topology_pointer(gpu, guard, expected, true)?;
+    let storage = raw.as_ref();
+    let _borrow = storage.borrow()?;
+    // Separate owned allocation. No other access to either UnsafeCell is
+    // possible while busy; nested accessors reject before touching them.
+    let cache = &mut *storage.cache.get();
+    if cache.state() != CacheState::Empty {
+        cache.clear(cache.owner()).map_err(|_| -95)?;
+    }
+    let owner = cache.adopt(expected).map_err(|_| -95)?;
+    // Discovery overwrites every active mask, all 64 device words and
+    // both counts before publication. Inactive masks are never consumed.
+    // Avoid a redundant bulk-zero of the retained CPU scratch.
+    let scratch = &mut *storage.scratch.get();
+    let discovered = cache.discover(owner, guard, RuntimeVariant::PfMonolithic, scratch);
+    gpu.identity()?;
+    let table = if discovered.is_ok() {
+        Some((cache.published(owner).map_err(|_| -95)?, scratch.pbdma_count))
+    } else {
+        None
+    };
+    Ok(body(guard, table))
+}
+
+/// Read the exact last successful discovery, without MMIO or rediscovery.
+/// This can also describe an early stage whose later load/unload failed.
+/// # Safety
+/// Same actual owner and operation-lock contract; not yet a live runtime
+/// provider. The caller must independently establish generation/readiness,
+/// reset and retirement policy before using it for hardware operations.
+pub(crate) unsafe fn with_published_topology<R>(
+    gpu: &GpuLease,
+    guard: &mut LockedGpuRegisters,
+    expected: GpuId,
+    body: impl for<'a> FnOnce(Published<'a>, u8) -> R,
+) -> Result<R, i32> {
+    let raw = topology_pointer(gpu, guard, expected, false)?;
+    let storage = raw.as_ref();
+    let _borrow = storage.borrow()?;
+    let cache = &*storage.cache.get();
+    let owner = cache.owner();
+    if owner.gpu() != expected {
+        return Err(-19);
+    }
+    let published = cache.published(owner).map_err(|_| -95)?;
+    let count = (&*storage.scratch.get()).pbdma_count;
+    gpu.identity()?;
+    Ok(body(published, count))
+}
+
 /// Scoped access rejects removal/partial graphs. Neither parent, record nor
 /// identity can escape this higher-ranked callback or outlive its actual lease.
 /// # Safety
@@ -570,6 +720,7 @@ pub unsafe fn with<R>(
         record: &mut stored.record,
         platform: stored.platform.as_mut().ok_or(Error::kernel(-19))?,
         identity: &identity,
+        topology: &mut stored.topology,
         context_logical: context.logical,
     }))
 }

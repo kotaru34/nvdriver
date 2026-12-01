@@ -49,13 +49,9 @@ use nv_rs_core::{
         registers::RegisterIo,
         timeout::GpuId,
         timer::{self, delay},
-        RuntimeVariant,
     },
     mmu::{
-        engine_cache::EngineCache,
-        engine_discovery::{
-            hardware_engine_count, translate, Column, EngineRecord, Selector, Topology,
-        },
+        engine_discovery::{hardware_engine_count, translate, Column, EngineRecord, Selector},
         placement,
     },
 };
@@ -144,7 +140,6 @@ pub(crate) const FIRST_OPEN_GPU_911: bool = true;
 /// A bound the original does not have. Every traced poll read zero at once.
 const MAX_PREEMPT_POLLS: u32 = 64;
 const MAX_RUNLISTS: usize = 16;
-type Cache = EngineCache<22>;
 type Owners = [MaybeUninit<Option<load::Owner>>; MAX_RUNLISTS];
 
 /// Registers whose first value read during the load is logged.
@@ -516,37 +511,6 @@ fn status_code(result: Result<NvStatus, NvStatus>) -> u32 {
     }
 }
 
-/// The engine records and PBDMA count from the device-info registers, as
-/// the constructor behind KernelFifo+1a8 builds them (core
-/// `mmu::engine_cache`, reports/gv100-physical-topology-validation.json).
-#[inline(never)]
-fn engine_table<'a>(
-    storage: &'a Storage,
-    topology: &'a Storage,
-    guard: &mut LockedGpuRegisters,
-    gpu: GpuId,
-) -> Option<(&'a [EngineRecord], u8)> {
-    if !storage.aligned_for::<Cache>() || !topology.aligned_for::<Topology>() {
-        return None;
-    }
-    // Both allocations are exclusively owned, large enough and live for 'a.
-    // The allocator's zeroes are a valid topology and a valid empty cache
-    // (the contract stated at `EngineCache`).
-    let (cache, scratch) = unsafe {
-        (
-            &mut *storage.pointer.cast::<Cache>().as_ptr(),
-            &mut *topology.pointer.cast::<Topology>().as_ptr(),
-        )
-    };
-    let owner = cache.adopt(gpu).ok()?;
-    cache
-        .discover(owner, guard, RuntimeVariant::PfMonolithic, scratch)
-        .ok()?;
-    let pbdmas = scratch.pbdma_count;
-    let cache: &'a Cache = cache;
-    Some((cache.published(owner).ok()?.into_records(), pbdmas))
-}
-
 /// One owner per runlist in the engine table order of each runlist's first
 /// engine, as _nv055508rm creates them, with two buffers each from the heap
 /// model (core `placement::fifo_init`). Returns the runlist count.
@@ -631,7 +595,7 @@ pub(crate) fn run(
         return Err(-95);
     }
     let software = software(lease, guard)?;
-    level(guard, &notes, &software, heap, between)
+    level(lease, guard, &notes, &software, heap, between)
 }
 
 /// The core calls on their own frames.
@@ -656,6 +620,7 @@ fn run_unload(
 
 #[inline(never)]
 fn level(
+    lease: &GpuLease,
     guard: &mut LockedGpuRegisters,
     notes: &Notes,
     software: &Software,
@@ -683,16 +648,46 @@ fn level(
     if software.override_count != Some(0) {
         refuse(MISSING_OVERRIDE_TABLE);
     }
-    let cache = Storage::zeroed(core::mem::size_of::<Cache>());
-    let topology = Storage::zeroed(core::mem::size_of::<Topology>());
     let owners = Storage::zeroed(core::mem::size_of::<Owners>())
         .filter(|storage| storage.aligned_for::<Owners>());
-    let (Some(cache), Some(topology), Some(owners)) = (cache, topology, owners) else {
+    let Some(owners) = owners else {
         notes.note(NOTE_MISSING, MISSING_STORAGE);
         notes.note(NOTE_STAGE, STAGE_REFUSED);
         return Err(-12);
     };
-    let table = engine_table(&cache, &topology, guard, software.gpu);
+    // Same discovery sequence and same records throughout load, Between and
+    // unload. Only the temporary runlist owner array remains stage-local.
+    let result = unsafe {
+        device_software::with_bringup_topology(lease, guard, software.gpu, |guard, table| {
+            let table = table.map(|(published, count)| (published.into_records(), count));
+            level_with_table(guard, notes, software, heap, between, &owners, missing, table)
+        })
+    };
+    match result {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            notes.note(NOTE_MISSING, if error == -12 { MISSING_STORAGE } else { MISSING_ENGINE_TABLE });
+            notes.note(NOTE_STAGE, STAGE_REFUSED);
+            Err(error)
+        }
+    }
+}
+
+#[inline(never)]
+fn level_with_table(
+    guard: &mut LockedGpuRegisters,
+    notes: &Notes,
+    software: &Software,
+    heap: Option<placement::InternalHeap<4>>,
+    between: Option<&mut dyn Between>,
+    owners: &Storage,
+    mut missing: u32,
+    table: Option<(&[EngineRecord], u8)>,
+) -> Result<placement::InternalHeap<4>, i32> {
+    let mut refuse = |input: u32| {
+        notes.note(NOTE_MISSING, input);
+        missing += 1;
+    };
     if table.is_none() {
         refuse(MISSING_ENGINE_TABLE);
     }

@@ -37,10 +37,48 @@ void fixture_boot_config(u32 value, unsigned fail_at)
 }
 unsigned fixture_boot_reads(void) { return boot_reads; }
 u64 fixture_boot_offset(unsigned index) { assert(index < boot_reads && index < 8); return boot_trace[index]; }
+static struct nv_rs_pci *topology_pci;
+static u32 topology_cfg, topology_masks[16], topology_words[64];
+static unsigned topology_reads, topology_fail_at;
+static u64 topology_trace[82];
+void fixture_topology_config(void *pci, u32 cfg, const u32 *masks,
+                             const u32 *words, unsigned fail_at)
+{
+    topology_pci = pci;
+    topology_cfg = cfg;
+    topology_reads = 0;
+    topology_fail_at = fail_at;
+    if (pci) {
+        memcpy(topology_masks, masks, sizeof(topology_masks));
+        memcpy(topology_words, words, sizeof(topology_words));
+    }
+}
+unsigned fixture_topology_reads(void) { return topology_reads; }
+u64 fixture_topology_offset(unsigned i)
+{
+    assert(i < topology_reads && i < 82);
+    return topology_trace[i];
+}
 int nv_rs_pci_read32(struct nv_rs_pci *pci, u64 offset, u32 *value)
 {
     if (pci->removed)
         return -ENODEV;
+    if (pci == topology_pci &&
+        (offset == 0x2004 ||
+         (offset >= 0x2390 && offset < 0x23d0 && !(offset & 3)) ||
+         (offset >= 0x22700 && offset < 0x22800 && !(offset & 3)))) {
+        assert(topology_reads < 82);
+        topology_trace[topology_reads++] = offset;
+        if (topology_reads == topology_fail_at)
+            return -EIO;
+        if (offset == 0x2004)
+            *value = topology_cfg;
+        else if (offset < 0x22700)
+            *value = topology_masks[(offset - 0x2390) / 4];
+        else
+            *value = topology_words[(offset - 0x22700) / 4];
+        return 0;
+    }
     if (offset != 0 && offset != 4 && offset != 0xa00 && offset != 0x8f020)
         return foundation_read32(pci, offset, value);
     boot_trace[boot_reads++ % 8] = offset;
