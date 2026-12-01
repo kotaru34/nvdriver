@@ -30,7 +30,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C062: [checkpoint](checkpoints/C062.md), [context record owner](UVM-01-CONTEXT-RECORD-OWNER.md). C061 1 host/292 original/module gate11/11 PASS. Eight lower listings verified. Selected ordinary-task key1 reference-counted slot owner borrows actual Entry, uses real storage allocator, checked exact nested restore; actual global config and ISR/lock/HAL graph pending. Two host tests, 260 original cases, ten lower targets, compile pending. No live caller/hardware action.
+C062: [checkpoint](checkpoints/C062.md), [context record owner](UVM-01-CONTEXT-RECORD-OWNER.md). C061 1 host/292 original/module gate11/11 PASS. Eight lower listings verified. Selected ordinary-task key1 reference-counted slot owner borrows actual Entry, uses real storage allocator, checked exact nested restore; actual global config and ISR/lock/HAL graph pending. 260 original cases and production module gate11/11 PASS; ten-target collection manifest received, archive not yet available. Two targeted host-test results not supplied. See C062 receipt; no repeat accepted checks. No live caller/hardware action.
 
 C061: [checkpoint](checkpoints/C061.md), [context dispatch](UVM-01-CONTEXT-DISPATCH.md). C060 146 original scenarios PASS, six listing hashes/ranges verified. Actual raw IRQ clock separated from coarse timeout clock using same-version open OS function. One host test, 292 original scenarios and module gate11/11 accepted C062; eight-target archive independently verified. No live caller/hardware action.
 

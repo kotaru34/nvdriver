@@ -1,0 +1,87 @@
+{
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-context-provider",
+  "functions": [
+    {
+      "symbol": "_nv052749rm",
+      "section": ".text",
+      "offset": "0xaf9070",
+      "size": 42,
+      "lines": 17,
+      "sha256": "a6b2670377810e20dc5d17086e1b4eea2950e8eeae042170bfbb7b12553b6be9"
+    },
+    {
+      "symbol": "_nv052751rm",
+      "section": ".text",
+      "offset": "0xaf90b0",
+      "size": 9,
+      "lines": 9,
+      "sha256": "ec304cbbe83a2bd243968620558727a74abb426051b7bd5bdaadfb33b3d73f91"
+    },
+    {
+      "symbol": "_nv052698rm",
+      "section": ".text",
+      "offset": "0xaf86e0",
+      "size": 10,
+      "lines": 10,
+      "sha256": "4583df8aea53ff5acd241f132d3f5aeaced8f7f49a7c7d329fc74c3d7c329850"
+    },
+    {
+      "symbol": "_nv059479rm",
+      "section": ".text",
+      "offset": "0xbb30",
+      "size": 11,
+      "lines": 10,
+      "sha256": "eeb4d53b223a7eee55cfee03ed8938c4cebd562870aab04f84d8e94ffa396ba5"
+    },
+    {
+      "symbol": "_nv031447rm",
+      "section": ".text",
+      "offset": "0x390b0",
+      "size": 133,
+      "lines": 44,
+      "sha256": "fa856a0686567ef0b3dcdd6dba9ac4e21db5c380e677a6ab6fd07852d04fb334"
+    },
+    {
+      "symbol": "_nv031408rm",
+      "section": ".text",
+      "offset": "0x3ac90",
+      "size": 82,
+      "lines": 27,
+      "sha256": "9fc3a9c943e9f3b299674a0952e447d0a4a3729b9a6656705f9931adefa2724d"
+    },
+    {
+      "symbol": "_nv031335rm",
+      "section": ".text",
+      "offset": "0x3de20",
+      "size": 12,
+      "lines": 10,
+      "sha256": "90b4b77607f987f41434a2be7d5f3a2e30abb26527872339159614fc1dec4c2f"
+    },
+    {
+      "symbol": "_nv031550rm",
+      "section": ".text",
+      "offset": "0x5e5720",
+      "size": 147,
+      "lines": 48,
+      "sha256": "3a085f1ec71c632e3c2e0822112eb74983ad84afc9b9baf5fd9e77c75926b91e"
+    },
+    {
+      "symbol": "_nv031549rm",
+      "section": ".text",
+      "offset": "0x5e57c0",
+      "size": 121,
+      "lines": 36,
+      "sha256": "e23ad9d406be34d2fc6e2580ed5d6267bdf2fad443b327c025a752ab5249735a"
+    },
+    {
+      "symbol": "_nv037695rm",
+      "section": ".text",
+      "offset": "0x799ac0",
+      "size": 154,
+      "lines": 44,
+      "sha256": "f98217821de1eba8333030db26513b4250c007f69e7fc8b01950d5b8354b192b"
+    }
+  ],
+  "scope": "Private static listings only; no native execution or GPU access"
+}

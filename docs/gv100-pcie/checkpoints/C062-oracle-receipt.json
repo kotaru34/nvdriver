@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "record_acquire_cases": 96,
+  "record_release_cases": 128,
+  "parent_lookup_cases": 8,
+  "parent_create_cases": 8,
+  "thread_identity_cases": 16,
+  "cpu_identity_cases": 4,
+  "scope": "Original record lifecycle and identity leaves; fixture map/allocator/OS calls, no real map or GPU proof"
+}
