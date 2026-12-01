@@ -170,6 +170,7 @@ enum Event {
     Put,
     ServiceFault,
     FinishFault,
+    ConfirmFault,
 }
 
 #[derive(Default)]
@@ -250,6 +251,9 @@ impl WaitServices for WaitFixture {
     fn finish_fault_buffer(&mut self) -> Result<(), NvStatus> {
         self.record(Event::FinishFault)
     }
+    fn confirm_fault_completion(&mut self) -> Result<(), NvStatus> {
+        self.record(Event::ConfirmFault)
+    }
 }
 
 fn one_sample() -> NonZeroU32 {
@@ -283,7 +287,7 @@ fn group_wait_loop_bounded_resume_and_original_order() {
         Pbdma(2), Interrupt, Yield, Timeout(0x4b6), Pbdma(2), Pbdma(5),
         Engine(0x1234), Interrupt, Yield, Timeout(0x4f7), Engine(0x1234), Engine(0x5678),
         Counter, Get, Put, Get, ServiceFault, Yield, Timeout(0x53d),
-        Counter, Get, Put, Get, Counter, FinishFault,
+        Counter, Get, Put, Get, Counter, FinishFault, ConfirmFault,
     ]);
     let n = f.events.len();
     assert_eq!(wait.poll(&mut f, one_sample()), Ok(WaitProgress::Complete));
@@ -337,7 +341,8 @@ fn group_wait_loop_fault_timeout_does_not_resample() {
 fn group_wait_loop_failure_and_invalid_sample_fail_closed() {
     for fail in [Event::Pbdma(2), Event::Engine(0x1234), Event::Interrupt,
         Event::Yield, Event::Timeout(0x4b6), Event::Recover(0x1234),
-        Event::Counter, Event::Get, Event::Put, Event::ServiceFault, Event::FinishFault] {
+        Event::Counter, Event::Get, Event::Put, Event::ServiceFault, Event::FinishFault,
+        Event::ConfirmFault] {
         let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
         let mut f = WaitFixture::default();
         f.pbdma.extend([BUSY, 0]);
@@ -378,7 +383,7 @@ fn group_wait_loop_admission_and_idle_path() {
     f.stable_fault();
     assert_eq!(wait.poll(&mut f, NonZeroU32::new(3).unwrap()), Ok(WaitProgress::Complete));
     use Event::*;
-    assert_eq!(f.events.as_slice(), &[Pbdma(2), Engine(0x1234), Counter, Get, Put, Get, Counter]);
+    assert_eq!(f.events.as_slice(), &[Pbdma(2), Engine(0x1234), Counter, Get, Put, Get, Counter, ConfirmFault]);
 
     let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
     let mut f = WaitFixture::default();
@@ -387,4 +392,26 @@ fn group_wait_loop_admission_and_idle_path() {
     assert_eq!(wait.poll(&mut f, one_sample()), Err(WaitError::Provider {
         phase: WaitPhase::Pbdma(0), status: NvStatus(0x40)
     }));
+}
+
+#[test]
+fn group_wait_loop_idle_hardware_still_requires_deferred_completion() {
+    let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
+    let mut f = WaitFixture::default();
+    f.pbdma.push_back(0);
+    f.engine.push_back(0);
+    f.stable_fault();
+    f.fail = Some(Event::ConfirmFault);
+    let error = Err(WaitError::Provider {
+        phase: WaitPhase::Fault,
+        status: NvStatus(0x40),
+    });
+    assert_eq!(wait.poll(&mut f, NonZeroU32::new(3).unwrap()), error);
+    use Event::*;
+    assert_eq!(f.events.as_slice(), &[Pbdma(2), Engine(0x1234),
+        Counter, Get, Put, Get, Counter, ConfirmFault]);
+    // No original post-drain callback was needed; the checked gate still ran.
+    let n = f.events.len();
+    assert_eq!(wait.poll(&mut f, one_sample()), error);
+    assert_eq!(f.events.len(), n);
 }

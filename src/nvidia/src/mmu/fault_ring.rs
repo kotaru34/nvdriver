@@ -77,6 +77,7 @@ pub struct Ring<B, const N: usize> {
     count: usize,
     failed: Option<Packet>,
     notified_work: bool,
+    notification_failure: Option<NvStatus>,
     phase: Phase,
     start: u32,
     scanned: u32,
@@ -94,6 +95,7 @@ pub struct RetainedPackets<const N: usize> {
     pub scanned: u32,
     pub cleared: u32,
     pub notified_work: bool,
+    pub notification_failure: Option<NvStatus>,
     queue: [Packet; N],
     head: usize,
     count: usize,
@@ -142,6 +144,7 @@ impl<B: Backing, const N: usize> Ring<B, N> {
             count: 0,
             failed: None,
             notified_work: false,
+            notification_failure: None,
             phase: Phase::Idle,
             start: cached_get,
             scanned: 0,
@@ -164,6 +167,7 @@ impl<B: Backing, const N: usize> Ring<B, N> {
                 scanned: self.scanned,
                 cleared: self.cleared,
                 notified_work: self.notified_work,
+                notification_failure: self.notification_failure,
                 queue: self.queue,
                 head: self.head,
                 count: self.count,
@@ -203,6 +207,9 @@ impl<B: Backing, const N: usize> Ring<B, N> {
     /// packet. After any transfer error, stop/quiesce the hardware and inspect
     /// the retained owner; restarting a partial copy can duplicate fault actions.
     pub fn copy_nonpolling(&mut self) -> Result<u32, Error> {
+        if let Some(status) = self.notification_failure {
+            return Err(Error::Backend(status));
+        }
         if self.phase != Phase::Idle {
             return Err(Error::Busy);
         }
@@ -275,6 +282,9 @@ impl<B: Backing, const N: usize> Ring<B, N> {
     /// pops before dispatch; this owner additionally retains an errored packet
     /// for diagnosis/reset. It does not imply retry would be safe.
     pub fn process<D: Deferred>(&mut self, deferred: &mut D) -> Result<(), Error> {
+        if let Some(status) = self.notification_failure {
+            return Err(Error::Backend(status));
+        }
         if self.phase != Phase::Idle {
             return Err(Error::Busy);
         }
@@ -292,9 +302,12 @@ impl<B: Backing, const N: usize> Ring<B, N> {
             self.failed = None;
             self.notified_work = true;
         }
-        deferred
-            .notify(self.notified_work)
-            .map_err(Error::Backend)?;
+        if let Err(status) = deferred.notify(self.notified_work) {
+            // Notification may have made partial externally visible changes.
+            // Retain the error even for notify(false); do not retry blindly.
+            self.notification_failure = Some(status);
+            return Err(Error::Backend(status));
+        }
         self.notified_work = false;
         // This local flag is not an acknowledgement of real interrupt/fault
         // service completion; the enclosing IRQ state machine owns that step.
@@ -332,7 +345,33 @@ impl<B: FaultPointers, const N: usize> crate::fifo::group_wait::FaultBufferReade
 }
 
 impl<B: Backing, const N: usize> Ring<B, N> {
+    /// Verify deferred and IRQ completion separately from hardware GET/PUT.
+    /// Queued/failed packets and uncertain notification prevent confirmation.
+    /// The callback must check real same-owner deferred/IRQ completion under
+    /// serialization that excludes new transfer and concurrent service.
+    /// It must not issue operations that can generate new work, and must not
+    /// wait on a worker needing a lock held by this caller. Success is only a
+    /// local pending-flag acknowledgement, not global hardware quiescence,
+    /// producer disable, or authority to free backing. No default provider.
+    pub fn confirm_deferred_irq(
+        &mut self,
+        confirm_irq: impl FnOnce() -> Result<(), NvStatus>,
+    ) -> Result<(), NvStatus> {
+        self.check_observation_state()?;
+        if self.count != 0 || self.notified_work {
+            return Err(NvStatus(0x40));
+        }
+        // Even an initially empty ring requires the real IRQ-side check.
+        // Failed confirmation leaves the software pending flag untouched.
+        confirm_irq()?;
+        self.pending.store(false, Ordering::Release);
+        Ok(())
+    }
+
     fn check_observation_state(&self) -> Result<(), NvStatus> {
+        if let Some(status) = self.notification_failure {
+            return Err(status);
+        }
         // A partial copy/publication or failed deferred packet cannot supply
         // a checked observation. This intentionally fails closed rather than
         // treating an equal pointer pair as recovery.

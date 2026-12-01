@@ -73,6 +73,7 @@ struct Handler {
     packets: Vec<Packet>,
     notify: Vec<bool>,
     fail: bool,
+    notify_fail: Option<NvStatus>,
 }
 impl Handler {
     fn new() -> Self {
@@ -80,6 +81,7 @@ impl Handler {
             packets: Vec::new(),
             notify: Vec::new(),
             fail: false,
+            notify_fail: None,
         }
     }
 }
@@ -94,7 +96,7 @@ impl Deferred for Handler {
     }
     fn notify(&mut self, b: bool) -> Result<(), NvStatus> {
         self.notify.push(b);
-        Ok(())
+        self.notify_fail.map_or(Ok(()), Err)
     }
 }
 fn ring<const N: usize>(memory: Memory, get: u32) -> Ring<Memory, N> {
@@ -323,4 +325,87 @@ fn group_wait_owned_ring_rejects_invalid_pointers_and_read_errors() {
         assert_eq!(r.phase(), Phase::Idle);
         assert_eq!(r.queued(), 0);
     }
+}
+
+#[test]
+fn group_wait_deferred_irq_requires_processed_packets_and_actual_confirmation() {
+    use crate::fifo::group_wait::fault_buffer_idle;
+    let mut memory = Memory::new();
+    memory.packets[1] = Packet::default();
+    memory.packets[2] = Packet::default();
+    let mut r = ring::<4>(memory, 0);
+    assert_eq!(r.copy_nonpolling(), Ok(1));
+    r.backing.hw_get = 1;
+    r.backing.hw_put = 1;
+    assert_eq!(fault_buffer_idle(&mut r), Ok(true));
+    assert!(r.pending());
+    assert_eq!(r.confirm_deferred_irq(|| panic!("queued work")), Err(NvStatus(0x40)));
+    let mut handler = Handler::new();
+    assert_eq!(r.process(&mut handler), Ok(()));
+    assert_eq!(handler.notify, vec![true]);
+    assert!(r.pending());
+    assert_eq!(r.confirm_deferred_irq(|| Err(NvStatus(0x55))), Err(NvStatus(0x55)));
+    assert!(r.pending());
+    let mut confirmed = 0;
+    assert_eq!(r.confirm_deferred_irq(|| {
+        confirmed += 1;
+        Ok(())
+    }), Ok(()));
+    assert!(!r.pending());
+    // An empty software ring must not bypass the external check.
+    assert_eq!(r.confirm_deferred_irq(|| {
+        confirmed += 1;
+        Ok(())
+    }), Ok(()));
+    assert_eq!(confirmed, 2);
+    assert_eq!(handler.notify, vec![true]);
+    assert_eq!(r.queued(), 0);
+}
+
+#[test]
+fn group_wait_deferred_irq_latches_notification_failure_even_without_packets() {
+    use crate::fifo::group_wait::fault_buffer_idle;
+    for had_packets in [false, true] {
+        let mut memory = Memory::new();
+        if !had_packets {
+            memory.packets.fill(Packet::default());
+        }
+        let mut r = ring::<4>(memory, 0);
+        assert_eq!(r.copy_nonpolling(), Ok(if had_packets { 3 } else { 0 }));
+        let mut handler = Handler::new();
+        handler.notify_fail = Some(NvStatus(0x55));
+        assert_eq!(r.process(&mut handler), Err(Error::Backend(NvStatus(0x55))));
+        assert_eq!(handler.notify, vec![had_packets]);
+        assert_eq!(r.queued(), 0);
+        assert_eq!(r.pending(), had_packets);
+        handler.notify_fail = None;
+        let before = r.backing.log.len();
+        assert_eq!(r.process(&mut handler), Err(Error::Backend(NvStatus(0x55))));
+        assert_eq!(r.copy_nonpolling(), Err(Error::Backend(NvStatus(0x55))));
+        assert_eq!(fault_buffer_idle(&mut r), Err(NvStatus(0x55)));
+        assert_eq!(r.confirm_deferred_irq(|| panic!("uncertain notification")), Err(NvStatus(0x55)));
+        assert_eq!(r.backing.log.len(), before);
+        assert_eq!(handler.notify, vec![had_packets]);
+        let (_, retained) = r.into_retained_parts();
+        assert_eq!(retained.notification_failure, Some(NvStatus(0x55)));
+        assert_eq!(retained.pending, had_packets);
+        assert_eq!(retained.notified_work, had_packets);
+    }
+}
+
+#[test]
+fn group_wait_deferred_irq_rejects_failed_transfer_and_handler() {
+    let mut r = ring::<1>(Memory::new(), 0);
+    assert_eq!(r.copy_nonpolling(), Err(Error::ShadowFull));
+    assert_eq!(r.confirm_deferred_irq(|| panic!("failed transfer")), Err(NvStatus(0x40)));
+    assert_eq!(r.queued(), 1);
+    let mut r = ring::<4>(Memory::new(), 0);
+    assert_eq!(r.copy_nonpolling(), Ok(3));
+    let mut handler = Handler::new();
+    handler.fail = true;
+    assert_eq!(r.process(&mut handler), Err(Error::Backend(NvStatus(0x40))));
+    assert_eq!(r.confirm_deferred_irq(|| panic!("failed packet")), Err(NvStatus(0x40)));
+    assert!(r.pending());
+    assert!(r.failed_packet().is_some());
+    assert_eq!(r.queued(), 2);
 }

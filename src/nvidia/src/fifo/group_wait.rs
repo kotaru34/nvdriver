@@ -79,6 +79,12 @@ pub trait WaitServices: FaultBufferReader {
     fn recover_engine_timeout(&mut self, descriptor: u32) -> Result<(), NvStatus>;
     fn service_fault_buffer(&mut self) -> Result<(), NvStatus>;
     fn finish_fault_buffer(&mut self) -> Result<(), NvStatus>;
+    /// Additional checked retirement gate, not the original conditional HAL.
+    /// Confirm same-owner deferred and IRQ work is complete, including work
+    /// predating this wait. Must preserve the validity of the stable sample
+    /// (no new work or conflicting transfer), under actual owner serialization.
+    /// If this cannot be proven, return an error and retain all resources.
+    fn confirm_fault_completion(&mut self) -> Result<(), NvStatus>;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -222,6 +228,7 @@ impl<'a> GroupWait<'a> {
                         // A checked retirement must instead preserve failure.
                         services.finish_fault_buffer().map_err(|s| self.provider_error(s))?;
                     }
+                    services.confirm_fault_completion().map_err(|s| self.provider_error(s))?;
                     self.phase = WaitPhase::Complete;
                 } else {
                     services.service_fault_buffer().map_err(|s| self.provider_error(s))?;

@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C042 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C043 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C042: [checkpoint](checkpoints/C042.md), [PF fault pointer provider](UVM-01-FAULT-POINTER-PROVIDER.md). C040 5/5 and C041 3/3 Rust PASS. Added read-side capability on existing Linux/GPU-retained fault owners, 20-bit decoded GET/PUT with state and range gates. Three new actual host integration tests pending. No live caller or GPU action.
+C043: [checkpoint](checkpoints/C043.md), [deferred completion](UVM-01-DEFERRED-COMPLETION.md). Actual C042 C fixture 4350 checks and 3/3 Rust host tests PASS. Mandatory checked deferred/IRQ completion after stable sample; actual Ring retains notification failure and acknowledges local pending only after explicit IRQ check. Affected core tests pending; no live provider or GPU action.
+
+C042: [checkpoint](checkpoints/C042.md), [PF fault pointer provider](UVM-01-FAULT-POINTER-PROVIDER.md). C040 5/5 and C041 3/3 Rust PASS. Added read-side capability on existing Linux/GPU-retained fault owners, 20-bit decoded GET/PUT with state and range gates. Three actual host integration tests accepted C043. No live caller or GPU action.
 
 C041: [checkpoint](checkpoints/C041.md), [fault counter and owner](UVM-01-FAULT-COUNTER.md). C040 original counter archive verified 1/1; exact wrap-generation semantics corroborated by public same-version source. Reused actual Ring epoch and added opt-in live pointer observation capability, three tests accepted C042; C040 five tests also accepted C042. No real backing read provider or live integration, no hardware action.
 
