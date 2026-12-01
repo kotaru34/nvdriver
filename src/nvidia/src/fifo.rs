@@ -2,6 +2,7 @@
 //! owners. This module neither initializes GR nor grants a GPU-ready capability.
 pub mod context;
 pub mod deadline;
+pub mod group_wait;
 pub mod ids;
 pub mod init;
 pub mod load;
