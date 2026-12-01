@@ -28,7 +28,18 @@ extern "C" {
     fn nv_rs_rm_api_unlock();
     fn nv_rs_uvm_fault_poll_stop();
     #[cfg(not(nv_rs_edu_guest))]
+    fn nv_rs_uvm_admission_note(event: u32, subject: u64, value: u32);
+    #[cfg(not(nv_rs_edu_guest))]
     fn nv_rs_rmapi_os_page_phys(token: u64, page_index: u64, phys: *mut u64) -> u32;
+}
+
+/// Opt-in, bounded diagnostics only. No raw address, pointer or new GPU read.
+#[inline(never)]
+pub(crate) fn admission_note(event: u32, subject: u64, value: u32) {
+    #[cfg(not(nv_rs_edu_guest))]
+    unsafe { nv_rs_uvm_admission_note(event, subject, value) };
+    #[cfg(nv_rs_edu_guest)]
+    let _ = (event, subject, value);
 }
 
 static mut UVM_IFACE: UvmInterfaceRegistry = UvmInterfaceRegistry::new(false, false);
@@ -337,16 +348,22 @@ pub unsafe extern "C" fn nv_rs_uvm_iface_memory_alloc_sys(
     let iface = iface_mut();
     match iface.memory_alloc_sys(va_space, length, &mut *alloc_info) {
         Ok(va) => {
+            let mut observed = u32::from(length != 0);
             if !page_phys_list.is_null() && page_count > 0 {
+                observed |= 2;
                 if let Some((gpu_id, _bar0, pde3, pde0)) = iface.vas_hw_info(va_space) {
+                    observed |= 4;
                     if gpu_id != 0 && pde3 != 0 && pde0 != 0 {
+                        observed |= 8;
                         let pages =
                             core::slice::from_raw_parts(page_phys_list, page_count as usize);
-                        let _ =
-                            crate::rmapi_node::uvm_hw_map_pages(gpu_id, pde3, pde0, va, pages);
+                        if crate::rmapi_node::uvm_hw_map_pages(gpu_id, pde3, pde0, va, pages).is_some() {
+                            observed |= 16;
+                        }
                     }
                 }
             }
+            admission_note(1, page_count, observed);
             *gpu_va_out = va;
             NvStatus::OK.0
         }
@@ -609,16 +626,21 @@ pub unsafe extern "C" fn nv_rs_uvm_iface_channel_allocate(
             let mut out_runlist = 1u32;
             let mut out_chid = (h & 0xfff) as u32;
             let mut out_bar0 = 0u64;
+            let mut observed = 0u32;
             if userd_phys != 0 && gpfifo_phys != 0 && gpfifo_bytes != 0 {
+                observed |= 1;
                 if let Some((_vas, gpu_id, bar0, pde3, pde0, runlist, hw_tsg_id)) =
                     iface.tsg_hw_info(tsg)
                 {
+                    observed |= 2;
                     if gpu_id != 0 && pde3 != 0 && pde0 != 0 {
+                        observed |= 4;
                         if let (Some(gpfifo_va), Some(hw_chid)) = (
                             iface.alloc_internal_gpu_va(gpfifo_bytes, 0x1000),
                             iface.channel_hw_chid(h),
                         ) {
-                            let _ = crate::rmapi_node::uvm_hw_map_range(
+                            observed |= 8;
+                            if crate::rmapi_node::uvm_hw_map_range(
                                 gpu_id,
                                 pde3,
                                 pde0,
@@ -626,7 +648,9 @@ pub unsafe extern "C" fn nv_rs_uvm_iface_channel_allocate(
                                 gpfifo_phys,
                                 gpfifo_bytes,
                                 false,
-                            );
+                            ).is_some() {
+                                observed |= 16;
+                            }
                             if let Some(inst_phys) = crate::rmapi_node::uvm_hw_bind_ce_channel(
                                 gpu_id,
                                 u32::from(hw_chid),
@@ -635,11 +659,20 @@ pub unsafe extern "C" fn nv_rs_uvm_iface_channel_allocate(
                                 p.num_gp_fifo_entries,
                                 userd_phys,
                             ) {
-                                let _ = iface.channel_set_hw(
+                                observed |= 32;
+                                if iface.channel_set_hw(
                                     h, gpu_id, runlist, hw_tsg_id, inst_phys, userd_phys,
-                                );
+                                ).is_some() {
+                                    observed |= 64;
+                                }
                                 let scratch = &mut *ptr::addr_of_mut!(UVM_RUNLIST_SCRATCH);
                                 let n = iface.collect_runlist_channels(gpu_id, runlist, scratch);
+                                if scratch[..n].iter().any(|entry| entry.1 == hw_chid) {
+                                    observed |= 128;
+                                }
+                                if n == scratch.len() {
+                                    observed |= 512; // capacity reached, not proof of truncation
+                                }
                                 crate::rmapi_node::uvm_hw_submit_ce_runlist(
                                     gpu_id,
                                     runlist,
@@ -653,6 +686,8 @@ pub unsafe extern "C" fn nv_rs_uvm_iface_channel_allocate(
                     }
                 }
             }
+            if out_bar0 != 0 { observed |= 256; }
+            admission_note(2, (u64::from(out_runlist) << 32) | u64::from(out_chid), observed);
             *channel_out = h;
             *hw_runlist_out = out_runlist;
             *hw_chid_out = out_chid;

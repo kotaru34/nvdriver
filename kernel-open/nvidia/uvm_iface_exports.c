@@ -8,6 +8,28 @@
  * nvidia-uvm.ko. */
 #include <linux/module.h>
 #include <linux/types.h>
+#include <linux/atomic.h>
+#include <linux/moduleparam.h>
+#include <linux/printk.h>
+
+/* Internal diagnostic only; not a new exported UVM ABI symbol. */
+static bool uvm_admission_trace;
+static atomic_t uvm_admission_notes = ATOMIC_INIT(0);
+module_param(uvm_admission_trace, bool, 0600);
+MODULE_PARM_DESC(uvm_admission_trace, "Opt-in bounded UVM admission observations; not completion");
+
+void nv_rs_uvm_admission_note(u32 event, u64 subject, u32 value);
+void nv_rs_uvm_admission_note(u32 event, u64 subject, u32 value)
+{
+	if (!READ_ONCE(uvm_admission_trace))
+		return;
+	/* At most 1024 records per main-module lifetime, no reset on toggle. */
+	if (!atomic_add_unless(&uvm_admission_notes, 1, 1024))
+		return;
+	pr_info("nv_rs_uvm_admission: event=%u subject=%llu value=0x%x\n",
+		event, (unsigned long long)subject, value);
+}
+
 
 extern u32 nv_rs_uvm_iface_register_uvm_callbacks(size_t ops_cookie);
 extern void nv_rs_uvm_iface_deregister_uvm_ops(void);

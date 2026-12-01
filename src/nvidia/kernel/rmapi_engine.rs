@@ -1066,8 +1066,10 @@ impl LiveEngine {
         let bind_word =
             nv_rs_core::fifo::ccsr_binding(inst, Aperture::Video).ok()?;
         let gpu_id = self.gpu_id;
-        let _ = self.bind(gpu_id, hw_chid, bind_word);
-        let _ = self.enable(gpu_id, hw_chid);
+        let bind = self.bind(gpu_id, hw_chid, bind_word);
+        let enable = self.enable(gpu_id, hw_chid);
+        crate::uvm_interface_ffi::admission_note(3, u64::from(hw_chid), bind.0);
+        crate::uvm_interface_ffi::admission_note(4, u64::from(hw_chid), enable.0);
         Some(inst)
     }
 
@@ -1084,10 +1086,17 @@ impl LiveEngine {
             let _ = self.uvm_rl_entries[rl].push(src);
         }
         let gpu_id = self.gpu_id;
-        if self.runlist_begin(gpu_id, runlist) != status::OK {
+        let subject = (u64::from(gpu_id) << 32) | u64::from(runlist);
+        let retained = self.uvm_rl_entries[rl].len();
+        crate::uvm_interface_ffi::admission_note(5, subject,
+            u32::from(retained == entries.len()));
+        let begin = self.runlist_begin(gpu_id, runlist);
+        crate::uvm_interface_ffi::admission_note(6, subject, begin.0);
+        if begin != status::OK {
             return;
         }
-        let _ = self.runlist_submit(gpu_id, runlist);
+        let submit = self.runlist_submit(gpu_id, runlist);
+        crate::uvm_interface_ffi::admission_note(7, subject, submit.0);
     }
 
     /// Phase 1 of `_nv028267rm` UVM CE channel teardown: disable channel, preempt TSG, bus flush.
@@ -2630,13 +2639,24 @@ impl Engine for LiveEngine {
         // clear before returning, so subsequent CCSR unbind (`0x800000 + 8*ch = 0`) never races
         // with PFIFO runlist parsing and raises NV_PFIFO_INTR_0_BIND_ERROR (0x2100 bit 0).
         let eng_rl_reg = 0x2284u64 + 8 * u64::from(runlist);
+        // Preserve the existing read count, ordering and returned status.
+        // Unlike rd32(), record the transport result instead of losing it.
+        let mut observed = 0u32;
         for _ in 0..50_000 {
-            if self.rd32(eng_rl_reg) & (1 << 20) == 0 {
+            let mut value = 0u32;
+            let rc = if self.pci.is_null() { -1 } else {
+                unsafe { nv_rs_pci_read32(self.pci, eng_rl_reg, &mut value) }
+            };
+            if rc != 0 { observed |= 2; }
+            if value & (1 << 20) == 0 {
+                observed |= 1;
                 break;
             }
             unsafe { nv_rs_os_busy_us(1) };
         }
         self.runlist_flip[rl] ^= 1;
+        crate::uvm_interface_ffi::admission_note(8,
+            (u64::from(self.gpu_id) << 32) | u64::from(runlist), observed);
         status::OK
     }
 
