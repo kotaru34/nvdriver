@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Pinned original memdesc early-free and zero-reference finalizer; fixture callbacks."""
 import argparse
+import gc
 import itertools
 import json
 from pathlib import Path
@@ -33,7 +34,8 @@ def initialize(e, address, refs=0, allocated=0):
     e.wd(address + ADDRESS_SPACE, 2)
 
 
-def run(e, stop):
+def run(e, stop, phase):
+    assert phase in ('early', 'final')
     md, parent, node1, node2, cb1, cb2, private, aux1, aux2, aux3 = (
         e.allocate(SIZE) for _ in range(10))
     gpu, obj1, obj2 = 0x1111, 0x2222, 0x3333
@@ -51,23 +53,25 @@ def run(e, stop):
             if isinstance(key, str):
                 e.handlers.pop(key)
 
-    hooks = install({'_nv047869rm': unexpected, '_nv046745rm': unexpected,
-                     '_nv052701rm': unexpected, '_nv038596rm': unexpected})
-    try:
-        e.call('_nv043704rm', 0)
-        n_early = 1
-        for refs, allocated in early_cases():
-            initialize(e, md, refs, allocated)
-            before = bytearray(e.read(md, SIZE))
-            if refs > 1 and allocated == 1:
-                before[DEFERRED] = 1
-            elif allocated:
-                before[ALLOCATED] = allocated - 1
-            e.call('_nv043704rm', md)
-            assert e.read(md, SIZE) == bytes(before), (refs, allocated)
-            n_early += 1
-    finally:
-        remove(hooks)
+    if phase == 'early':
+        hooks = install({'_nv047869rm': unexpected, '_nv046745rm': unexpected,
+                         '_nv052701rm': unexpected, '_nv038596rm': unexpected})
+        try:
+            e.call('_nv043704rm', 0)
+            n_early = 1
+            for refs, allocated in early_cases():
+                initialize(e, md, refs, allocated)
+                before = bytearray(e.read(md, SIZE))
+                if refs > 1 and allocated == 1:
+                    before[DEFERRED] = 1
+                elif allocated:
+                    before[ALLOCATED] = allocated - 1
+                e.call('_nv043704rm', md)
+                assert e.read(md, SIZE) == bytes(before), (refs, allocated)
+                n_early += 1
+        finally:
+            remove(hooks)
+        return n_early, 0
 
     # The finalizer is entered with RefCount already zero. Lower backing free,
     # host disposal and IOMMU/callback implementations are explicit fixtures.
@@ -98,7 +102,9 @@ def run(e, stop):
         return 0
 
     def diagnostic(a):
-        events.append(('diagnostic',))
+        # Accept only the two expected unfreed-descriptor log sites.
+        assert a[1] in (0x2974000, 0x2980000), ('unexpected diagnostic', a)
+        events.append(('diagnostic', a[1]))
         return 0
 
     hooks = install({'_nv043704rm': free, '_nv052701rm': dispose,
@@ -134,7 +140,7 @@ def run(e, stop):
                 e.wq(node2 + 0x18, 0)
             expected = [('private', md)]
             if mode == 'unfreed':
-                expected += [('diagnostic',), ('diagnostic',)]
+                expected += [('diagnostic', 0x2974000), ('diagnostic', 0x2980000)]
             if mode != 'clean':
                 expected.append(('backing', md))
             if mapping:
@@ -148,8 +154,11 @@ def run(e, stop):
                 expected.append(('dispose', parent))
             if not preallocated:
                 expected.append(('dispose', md))
-            e.call('_nv043700rm', md)
             case = (mode, preallocated, relation, callbacks, mapping)
+            try:
+                e.call('_nv043700rm', md)
+            except Exception as exc:
+                raise AssertionError(('finalizer case', case, 'events', events)) from exc
             assert events == expected, (case, events, expected)
             assert e.d(md + REFERENCES) == 0 and e.q(md + PARENT) == 0, case
             assert all(e.q(md + o) == 0 for o in (0x148, 0xf0, 0x170)), case
@@ -159,7 +168,7 @@ def run(e, stop):
                 assert e.d(parent + REFERENCES) == (0 if relation == 'last' else 1), case
                 assert e.d(parent + CHILDREN) == 0, case
             n_final += 1
-        return n_early, n_final
+        return 0, n_final
     finally:
         remove(hooks)
 
@@ -172,9 +181,16 @@ def main():
         p.error('assertions must be enabled')
     import rmapi_binary_emulator as original
     original.ORIGINAL = a.object.resolve(strict=True)
-    e = original.Emulator()
-    assert e.by_name['_nv043700rm'] == original.BASES['.text'] + 0x5bf080
-    early, final = run(e, original.STOP)
+    def execute(phase):
+        # Never change an executed original function into a fixture within
+        # the same Unicorn CPU. Translated blocks may outlive hook changes.
+        e = original.Emulator()
+        assert e.by_name['_nv043700rm'] == original.BASES['.text'] + 0x5bf080
+        return run(e, original.STOP, phase)
+
+    early, _ = execute('early')
+    gc.collect()
+    _, final = execute('final')
     print(json.dumps({'passed': True, 'original_sha256': original.DIGEST,
                       'early_free_cases': early, 'finalizer_cases': final,
                       'scope': 'Original early-free and zero-ref finalizer; lower free/IOMMU/callback fixtures, no GPU ownership proof'}, indent=2))
