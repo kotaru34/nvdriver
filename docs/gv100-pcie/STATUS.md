@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C033 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C034 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C033: [checkpoint](checkpoints/C033.md), [descriptor retention audit](UVM-01-DESCRIPTOR-RETENTION.md). Actual private C031 archive verified 5/5 against prior receipt; generic map bookkeeping distinct from GPU descriptor lifetime. Original root memdescFree deferred branch corroborated in saved exact-digest REA and public GV100 USERD submem retention. Existing runlist preempt subset is not TSG preempt/submit. New two-target descriptor-retirement collector profile, 6/6 local fixture tests; target collection pending. No runtime patch or hardware action.
+C034: [checkpoint](checkpoints/C034.md), [zero-ref finalization and ownership integration](UVM-01-FINALIZATION.md). Actual C033 archive 2/2 verified, descriptor field/entry contract corrected; HAL cleanup traced. Existing native DMA/VRAM pin primitives identified with integration limitations. New original early-free/finalizer oracle (15+72 expected), local syntax/CLI/case counts PASS, actual execution pending. No new collector request, driver-runtime patch or hardware action.
+
+C033: [checkpoint](checkpoints/C033.md), [descriptor retention audit](UVM-01-DESCRIPTOR-RETENTION.md). Actual private C031 archive verified 5/5 against prior receipt; generic map bookkeeping distinct from GPU descriptor lifetime. Original root memdescFree deferred branch corroborated in saved exact-digest REA and public GV100 USERD submem retention. Existing runlist preempt subset is not TSG preempt/submit. New two-target descriptor-retirement collector profile, 6/6 local fixture tests; target collection accepted C034. No runtime patch or hardware action.
 
 C032: [checkpoint](checkpoints/C032.md), [channel retirement audit](UVM-01-CHANNEL-RETIREMENT.md). Operator bookkeeping collection manifest 5/5 matches requested targets; archive accepted C033; no repeat collection. New source evidence: lower scheduler polls can exhaust and return OK; parent destroy can bypass hardware retirement; shared internal VA cursor lacks documented range check. 12/12 static anchor matches, no runtime source or hardware change. Next inspect actual existing archive and original scheduler/descriptor lifetime before selecting common owner/lock and production-connected failure tests.
 
