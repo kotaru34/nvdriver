@@ -30,7 +30,7 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C055: [checkpoint](checkpoints/C055.md), [original group-wait IRQ evidence](UVM-01-GROUP-WAIT-IRQ-EVIDENCE.md). Operator C054 2/2 host PASS and module gate 11/11 PASS, stack1000/1024. Actual saved group-wait caller invokes _nv037739rm (not _nv037737rm), fault phase GMMU+0x2e0. New digest-pinned private collector profile for six functions, no production changes; collect before implementing missing original dispatcher. No hardware action.
+C055: [checkpoint](checkpoints/C055.md), [original group-wait IRQ evidence](UVM-01-GROUP-WAIT-IRQ-EVIDENCE.md). Operator C054 2/2 host PASS and module gate 11/11 PASS, stack1000/1024. Actual saved group-wait caller invokes _nv037739rm (not _nv037737rm), fault phase GMMU+0x2e0. Digest-pinned private collector reports all six functions successfully (operator manifest in C055); private archive not yet attached/independently verified. No production changes; inspect existing archive before implementing missing original dispatcher. No hardware action.
 
 C054: [checkpoint](checkpoints/C054.md), [FIFO IRQ callbacks](UVM-01-FIFO-IRQ-CALLBACKS.md). C053 2/2 host PASS (11 filtered), module gate 11/11 PASS, stack1000/1024. Stable allocation combines actual FifoIngress/CheckedIrq callbacks with mandatory checked provider, MSI/MSI-X only, no automatic rearm, retain on failed close/drain/free. Two targeted integration tests and production module gate accepted C055. Original dispatcher and live runtime not implemented.
 
