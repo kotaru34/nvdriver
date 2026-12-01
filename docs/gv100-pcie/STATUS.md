@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C035 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C036 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C035: [checkpoint](checkpoints/C035.md). Actual C034 oracle failed in finalizer phase with original lower-free assertion 0x6e5 after early phase completed; likely reused Unicorn translated block bypassed newly installed hook. Independent CPU instance per phase, exact diagnostic sites and contextual traceback; no weakened checks. Target rerun 15+72 pending, no runtime driver or hardware change.
+C036: [checkpoint](checkpoints/C036.md), [retirement snapshot and lock boundary](UVM-01-RETIREMENT-SNAPSHOT.md). Actual C035 87/87 PASS; total 1047 original allocator/finalizer scenarios with fixtures. Added checked non-destructive runlist snapshot to real registry, three targeted Rust tests pending target toolchain. Existing live path intentionally unchanged pending checked scheduler, lifetime and common lock. No hardware action.
+
+C035: [checkpoint](checkpoints/C035.md). Actual C034 oracle failed in finalizer phase with original lower-free assertion 0x6e5 after early phase completed; likely reused Unicorn translated block bypassed newly installed hook. Independent CPU instance per phase, exact diagnostic sites and contextual traceback; no weakened checks. Target rerun 15+72 accepted C036, no runtime driver or hardware change.
 
 C034: [checkpoint](checkpoints/C034.md), [zero-ref finalization and ownership integration](UVM-01-FINALIZATION.md). Actual C033 archive 2/2 verified, descriptor field/entry contract corrected; HAL cleanup traced. Existing native DMA/VRAM pin primitives identified with integration limitations. New original early-free/finalizer oracle (15+72 expected), local syntax/CLI/case counts PASS, actual C034 execution failed in finalizer phase; see C035. No new collector request, driver-runtime patch or hardware action.
 

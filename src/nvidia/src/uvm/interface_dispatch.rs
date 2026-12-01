@@ -38,6 +38,27 @@ pub const MAX_UVM_RETAINED_CHANNELS: usize = 512;
 pub const MAX_UVM_FAULT_INFOS: usize = 32;
 pub const MAX_UVM_CSL_CONTEXTS: usize = 32;
 
+/// Internal snapshot construction failures, not stock RM ABI statuses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RetirementSnapshotError {
+    MissingBoundChannel,
+    InsufficientCapacity { required: usize },
+}
+
+/// A borrowed registry's proposed runlist after removing exactly one channel.
+/// This is metadata, NOT an ownership lease or hardware-retirement receipt.
+/// The caller must serialize every registry/engine mutation from collection
+/// through submission; do not cache this across a lock drop.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RetirementSnapshot {
+    pub channel: u64,
+    pub gpu_id: u32,
+    pub runlist: u32,
+    pub hw_tsg_id: u16,
+    pub hw_chid: u16,
+    pub count: usize,
+}
+
 /// Static hardware description of a GPU exposed to `nvidia-uvm.ko`.
 #[derive(Clone, Copy, Debug)]
 pub struct UvmGpuDescriptor {
@@ -1708,6 +1729,43 @@ impl UvmInterfaceRegistry {
         })
     }
 
+    /// Construct a complete proposed runlist without removing the target slot.
+    ///
+    /// The caller retains the target's CHID and backing. No hardware writes,
+    /// slot mutations or retirement claims are made here. On either error
+    /// the output buffer is unchanged, so a truncated prefix cannot be used
+    /// as a valid replacement runlist. A zero-entry result is legitimate.
+    pub fn retirement_runlist_snapshot(
+        &self,
+        channel: u64,
+        out: &mut [(u16, u16, u64, u64)],
+    ) -> Result<RetirementSnapshot, RetirementSnapshotError> {
+        let (gpu_id, runlist, hw_tsg_id, hw_chid) = self
+            .channel_hw_info(channel)
+            .ok_or(RetirementSnapshotError::MissingBoundChannel)?;
+        let peers = self.channels.iter().flatten().filter(|c| {
+            c.handle != channel
+                && c.hw_inst_phys != 0
+                && c.hw_gpu_id == gpu_id
+                && c.hw_runlist == runlist
+        });
+        let required = peers.clone().count();
+        if required > out.len() {
+            return Err(RetirementSnapshotError::InsufficientCapacity { required });
+        }
+        for (dst, c) in out.iter_mut().zip(peers) {
+            *dst = (c.hw_tsg_id, c.hw_chid, c.hw_inst_phys, c.hw_userd_phys);
+        }
+        Ok(RetirementSnapshot {
+            channel,
+            gpu_id,
+            runlist,
+            hw_tsg_id,
+            hw_chid,
+            count: required,
+        })
+    }
+
     /// Collects all hardware-bound channels on `(gpu_id, runlist)` into `out`.
     pub fn collect_runlist_channels(
         &self,
@@ -2066,6 +2124,185 @@ pub const fn usermode_time_bar0_offsets(family: ArchFamily) -> (u64, u64) {
 mod tests {
     use super::*;
     use crate::gpu::multi_gpu::{arch_nvlink_uvm_type, nvlink_line_rate_mbps};
+
+    fn retirement_test_tsg(reg: &mut UvmInterfaceRegistry) -> u64 {
+        let uuid = [0x73; 16];
+        reg.add_probed_gpu(UvmGpuDescriptor::tesla_v100_32gb(uuid))
+            .unwrap();
+        reg.register_gpu(&uuid).unwrap();
+        let (session, _) = reg.session_create().unwrap();
+        let device = reg.device_create(session, &uuid).unwrap();
+        let (vas, _) = reg.address_space_create(device, 0, 1 << 40, false).unwrap();
+        reg.tsg_allocate(
+            vas,
+            UvmGpuTsgAllocParams {
+                engine_type: 1,
+                engine_index: 0,
+            },
+        )
+        .unwrap()
+    }
+
+    fn retirement_test_channel(reg: &mut UvmInterfaceRegistry, tsg: u64) -> u64 {
+        reg.channel_allocate(
+            tsg,
+            UvmGpuChannelAllocParams {
+                num_gp_fifo_entries: 1024,
+                gp_fifo_loc: 1,
+                gp_put_loc: 1,
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn retirement_snapshot_full_registry_never_truncates_or_recycles_chid() {
+        let mut reg = UvmInterfaceRegistry::new(false, false);
+        let tsg = retirement_test_tsg(&mut reg);
+        let mut target = 0;
+        for i in 0..MAX_UVM_CHANNELS {
+            let channel = retirement_test_channel(&mut reg, tsg);
+            assert_eq!(
+                reg.channel_set_hw(
+                    channel,
+                    1,
+                    6,
+                    32,
+                    0x1000 * (i as u64 + 1),
+                    0x200000 + 0x1000 * i as u64,
+                ),
+                Some((64 + i) as u16)
+            );
+            if i == 127 {
+                target = channel;
+            }
+        }
+
+        let sentinel = (0xffff, 0xffff, u64::MAX, u64::MAX);
+        let mut short = [sentinel; 32];
+        assert_eq!(
+            reg.retirement_runlist_snapshot(target, &mut short),
+            Err(RetirementSnapshotError::InsufficientCapacity {
+                required: MAX_UVM_CHANNELS - 1,
+            })
+        );
+        assert_eq!(short, [sentinel; 32]);
+        let mut full = [sentinel; MAX_UVM_CHANNELS];
+        let snapshot = reg.retirement_runlist_snapshot(target, &mut full).unwrap();
+        assert_eq!(
+            snapshot,
+            RetirementSnapshot {
+                channel: target,
+                gpu_id: 1,
+                runlist: 6,
+                hw_tsg_id: 32,
+                hw_chid: 191,
+                count: MAX_UVM_CHANNELS - 1,
+            }
+        );
+        for (pos, i) in (0..MAX_UVM_CHANNELS).filter(|&i| i != 127).enumerate() {
+            assert_eq!(
+                full[pos],
+                (
+                    32,
+                    (64 + i) as u16,
+                    0x1000 * (i as u64 + 1),
+                    0x200000 + 0x1000 * i as u64,
+                )
+            );
+        }
+        assert_eq!(full[MAX_UVM_CHANNELS - 1], sentinel);
+        // The target slot and identity remain present; this is not destroy.
+        assert_eq!(reg.channel_hw_info(target), Some((1, 6, 32, 191)));
+        assert_eq!(reg.channel_hw_chid(target), Some(191));
+        assert_eq!(
+            reg.channel_allocate(
+                tsg,
+                UvmGpuChannelAllocParams {
+                    num_gp_fifo_entries: 1024,
+                    gp_fifo_loc: 1,
+                    gp_put_loc: 1,
+                },
+            ),
+            Err(NV_ERR_INSUFFICIENT_RESOURCES)
+        );
+        assert_eq!(
+            reg.collect_runlist_channels(1, 6, &mut full),
+            MAX_UVM_CHANNELS
+        );
+    }
+
+    #[test]
+    fn retirement_snapshot_filters_gpu_runlist_and_unbound_slots() {
+        let mut reg = UvmInterfaceRegistry::new(false, false);
+        let tsg = retirement_test_tsg(&mut reg);
+        let target = retirement_test_channel(&mut reg, tsg);
+        let peer = retirement_test_channel(&mut reg, tsg);
+        let other_gpu = retirement_test_channel(&mut reg, tsg);
+        let other_runlist = retirement_test_channel(&mut reg, tsg);
+        let unbound = retirement_test_channel(&mut reg, tsg);
+        assert_eq!(
+            reg.channel_set_hw(target, 1, 6, 32, 0x1000, 0x2000),
+            Some(64)
+        );
+        assert_eq!(
+            reg.channel_set_hw(peer, 1, 6, 32, 0x3000, 0x4000),
+            Some(65)
+        );
+        assert_eq!(
+            reg.channel_set_hw(other_gpu, 2, 6, 33, 0x5000, 0x6000),
+            Some(66)
+        );
+        assert_eq!(
+            reg.channel_set_hw(other_runlist, 1, 7, 34, 0x7000, 0x8000),
+            Some(67)
+        );
+
+        let sentinel = (0xffff, 0xffff, u64::MAX, u64::MAX);
+        let mut out = [sentinel; 2];
+        let snapshot = reg.retirement_runlist_snapshot(target, &mut out).unwrap();
+        assert_eq!(snapshot.count, 1);
+        assert_eq!(out, [(32, 65, 0x3000, 0x4000), sentinel]);
+        let before = out;
+        assert_eq!(
+            reg.retirement_runlist_snapshot(unbound, &mut out),
+            Err(RetirementSnapshotError::MissingBoundChannel)
+        );
+        assert_eq!(out, before);
+        assert_eq!(
+            reg.retirement_runlist_snapshot(u64::MAX, &mut out),
+            Err(RetirementSnapshotError::MissingBoundChannel)
+        );
+        assert_eq!(out, before);
+        assert_eq!(reg.channel_hw_info(target), Some((1, 6, 32, 64)));
+        assert_eq!(reg.channel_hw_info(peer), Some((1, 6, 32, 65)));
+    }
+
+    #[test]
+    fn retirement_snapshot_empty_runlist_is_not_a_release_receipt() {
+        let mut reg = UvmInterfaceRegistry::new(false, false);
+        let tsg = retirement_test_tsg(&mut reg);
+        let target = retirement_test_channel(&mut reg, tsg);
+        assert_eq!(
+            reg.channel_set_hw(target, 1, 6, 32, 0x1000, 0x2000),
+            Some(64)
+        );
+        let snapshot = reg.retirement_runlist_snapshot(target, &mut []).unwrap();
+        assert_eq!(snapshot.count, 0);
+        assert_eq!(reg.channel_hw_chid(target), Some(64));
+        let next = retirement_test_channel(&mut reg, tsg);
+        assert_eq!(reg.channel_hw_chid(next), Some(65));
+
+        // Fixture simulates a separate explicit release, not hardware completion.
+        assert_eq!(reg.channel_destroy(target), NvStatus::OK);
+        let replacement = retirement_test_channel(&mut reg, tsg);
+        assert_ne!(replacement, target);
+        assert_eq!(reg.channel_hw_chid(replacement), Some(64));
+        assert_eq!(
+            reg.retirement_runlist_snapshot(target, &mut []),
+            Err(RetirementSnapshotError::MissingBoundChannel)
+        );
+    }
 
     #[test]
     fn uvm_interface_lifecycle_and_gv100_queries() {
