@@ -18,6 +18,12 @@ PROFILES = {
                     ('_nv043273rm', None), ('_nv015317rm', None)),
     'descriptor-retirement': (('_nv043700rm', None), ('_nv013934rm', None)),
     'group-wait-counter': (('_nv040793rm', None),),
+    # Direct group-wait wrapper, separate bring-up wrapper, previously
+    # documented scoped dispatcher helpers and the fault-phase context helper.
+    # Inclusion does not assert that every candidate is a direct callee.
+    'group-wait-irq': (('_nv037739rm', None), ('_nv037737rm', None),
+                       ('_nv013843rm', None), ('_nv013844rm', None),
+                       ('_nv037731rm', None), ('_nv059477rm', None)),
 }
 
 

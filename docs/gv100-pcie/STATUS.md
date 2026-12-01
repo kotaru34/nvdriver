@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C054 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C055 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C054: [checkpoint](checkpoints/C054.md), [FIFO IRQ callbacks](UVM-01-FIFO-IRQ-CALLBACKS.md). C053 2/2 host PASS (11 filtered), module gate 11/11 PASS, stack1000/1024. Stable allocation combines actual FifoIngress/CheckedIrq callbacks with mandatory checked provider, MSI/MSI-X only, no automatic rearm, retain on failed close/drain/free. Two targeted integration tests and compile pending. Original dispatcher and live runtime not implemented.
+C055: [checkpoint](checkpoints/C055.md), [original group-wait IRQ evidence](UVM-01-GROUP-WAIT-IRQ-EVIDENCE.md). Operator C054 2/2 host PASS and module gate 11/11 PASS, stack1000/1024. Actual saved group-wait caller invokes _nv037739rm (not _nv037737rm), fault phase GMMU+0x2e0. New digest-pinned private collector profile for six functions, no production changes; collect before implementing missing original dispatcher. No hardware action.
+
+C054: [checkpoint](checkpoints/C054.md), [FIFO IRQ callbacks](UVM-01-FIFO-IRQ-CALLBACKS.md). C053 2/2 host PASS (11 filtered), module gate 11/11 PASS, stack1000/1024. Stable allocation combines actual FifoIngress/CheckedIrq callbacks with mandatory checked provider, MSI/MSI-X only, no automatic rearm, retain on failed close/drain/free. Two targeted integration tests and production module gate accepted C055. Original dispatcher and live runtime not implemented.
 
 C053: [checkpoint](checkpoints/C053.md), [checked FIFO IRQ ingress](UVM-01-FIFO-IRQ-INGRESS.md). Operator C052 both host tests PASS and production gate 11/11 PASS, stack 1000/1024. Independent FIFO ingress uses actual FIFO IRQ spinlock and checked MMIO, fixed-route alias completeness and retained pending work; checked external service outside raw lock, no automatic rearm. Two targeted tests and production module gate accepted C054. No live callback or hardware action.
 
