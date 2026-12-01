@@ -1845,8 +1845,11 @@ impl UvmInterfaceRegistry {
     /// confirm its publication/retirement. A status register read is not
     /// by itself proof of quiescence. This is not a GPU-lost or group path.
     ///
-    /// # Safety
-    /// The caller must own the live GPU generation, VA roots, channel identity,
+    /// # Live-provider integration contract
+    /// This safe method updates only registry metadata and calls a safe closure.
+    /// A returned progress value grants no authority to release hardware resources.
+    /// Any future kernel adapter must enforce the following outside this crate:
+    /// the caller must own the live GPU generation, VA roots, channel identity,
     /// backing, and all relevant pins for the entire transaction, including
     /// between retries. It must serialize registry and engine mutations and
     /// exclude conflicting legacy runlist rebuilds, remaps, removal, workers
@@ -1854,7 +1857,7 @@ impl UvmInterfaceRegistry {
     /// The same retained provider state must be used on retry. Returning Ok
     /// from a provider step must mean that operation actually completed.
     /// This staged API has no live caller or final release operation yet.
-    pub unsafe fn advance_channel_retirement<E>(
+    pub fn advance_channel_retirement<E>(
         &mut self,
         channel: u64,
         out: &mut [(u16, u16, u64, u64)],
@@ -2460,20 +2463,18 @@ mod tests {
             let mut calls = [RetirementStep::Disable; 7];
             let mut n = 0;
             // Pure fixtures: no actual hardware operation or release proof.
-            let first = unsafe {
-                reg.advance_channel_retirement(target, &mut [], |step, snapshot, entries| {
-                    assert_eq!(snapshot.channel, target);
-                    assert_eq!(snapshot.hw_chid, 64);
-                    assert!(entries.is_empty());
-                    calls[n] = step;
-                    n += 1;
-                    if step == failed {
-                        Err(7u32)
-                    } else {
-                        Ok(())
-                    }
-                })
-            };
+            let first = reg.advance_channel_retirement(target, &mut [], |step, snapshot, entries| {
+                assert_eq!(snapshot.channel, target);
+                assert_eq!(snapshot.hw_chid, 64);
+                assert!(entries.is_empty());
+                calls[n] = step;
+                n += 1;
+                if step == failed {
+                    Err(7u32)
+                } else {
+                    Ok(())
+                }
+            });
             assert_eq!(
                 first,
                 Err(RetirementAdvanceError::Provider {
@@ -2496,24 +2497,20 @@ mod tests {
             assert_eq!(reg.tsg_destroy(tsg), NV_ERR_IN_USE);
             assert_eq!(reg.channel_hw_info(target), Some((1, 6, 32, 64)));
             assert_eq!(reg.channel_set_hw(target, 1, 6, 32, 0x5000, 0x6000), None);
-            let done = unsafe {
-                reg.advance_channel_retirement(target, &mut [], |step, _, _| {
-                    calls[n] = step;
-                    n += 1;
-                    Ok::<(), u32>(())
-                })
-            }
-            .unwrap();
+            let done = reg.advance_channel_retirement(target, &mut [], |step, _, _| {
+                calls[n] = step;
+                n += 1;
+                Ok::<(), u32>(())
+            })
+                .unwrap();
             assert_eq!(done.pending, 0);
             assert_eq!(&calls[index + 1..n], &RETIREMENT_STEPS[index..]);
             assert_eq!(n, 7);
             assert_eq!(reg.channel_hw_chid(target), Some(64));
             assert_eq!(reg.channel_destroy(target), NV_ERR_IN_USE);
-            let again = unsafe {
-                reg.advance_channel_retirement(target, &mut [], |_, _, _| -> Result<(), u32> {
-                    panic!("completed steps must not execute again")
-                })
-            };
+            let again = reg.advance_channel_retirement(target, &mut [], |_, _, _| -> Result<(), u32> {
+                panic!("completed steps must not execute again")
+            });
             assert_eq!(again, Ok(done));
         }
     }
@@ -2549,12 +2546,10 @@ mod tests {
             Some(65)
         );
         let mut calls = 0;
-        let short = unsafe {
-            reg.advance_channel_retirement(target, &mut [], |_, _, _| {
-                calls += 1;
-                Ok::<(), u32>(())
-            })
-        };
+        let short = reg.advance_channel_retirement(target, &mut [], |_, _, _| {
+            calls += 1;
+            Ok::<(), u32>(())
+        });
         assert_eq!(
             short,
             Err(RetirementAdvanceError::Snapshot(
@@ -2564,35 +2559,29 @@ mod tests {
         assert_eq!(reg.retirement_progress(), None);
         let sibling = retirement_test_channel(&mut reg, tsg);
         let mut out = [(0, 0, 0, 0); 1];
-        let group = unsafe {
-            reg.advance_channel_retirement(target, &mut out, |_, _, _| {
-                calls += 1;
-                Ok::<(), u32>(())
-            })
-        };
+        let group = reg.advance_channel_retirement(target, &mut out, |_, _, _| {
+            calls += 1;
+            Ok::<(), u32>(())
+        });
         assert_eq!(group, Err(RetirementAdvanceError::MultipleChannelsInTsg));
         assert_eq!(calls, 0);
         assert_eq!(reg.retirement_progress(), None);
         assert_eq!(reg.channel_destroy(sibling), NvStatus::OK);
         let mut n = 0;
-        let done = unsafe {
-            reg.advance_channel_retirement(target, &mut out, |step, snapshot, entries| {
-                assert_eq!(step, RETIREMENT_STEPS[n]);
-                assert_eq!(snapshot.count, 1);
-                assert_eq!(entries, &[(33, 65, 0x3000, 0x4000)]);
-                n += 1;
-                Ok::<(), u32>(())
-            })
-        }
-        .unwrap();
+        let done = reg.advance_channel_retirement(target, &mut out, |step, snapshot, entries| {
+            assert_eq!(step, RETIREMENT_STEPS[n]);
+            assert_eq!(snapshot.count, 1);
+            assert_eq!(entries, &[(33, 65, 0x3000, 0x4000)]);
+            n += 1;
+            Ok::<(), u32>(())
+        })
+            .unwrap();
         assert_eq!(n, RETIREMENT_STEPS.len());
         assert_eq!(done.pending, 0);
         assert_eq!(reg.channel_hw_info(peer), Some((1, 6, 33, 65)));
-        let competing = unsafe {
-            reg.advance_channel_retirement(peer, &mut out, |_, _, _| -> Result<(), u32> {
-                panic!("second transaction must not execute")
-            })
-        };
+        let competing = reg.advance_channel_retirement(peer, &mut out, |_, _, _| -> Result<(), u32> {
+            panic!("second transaction must not execute")
+        });
         assert_eq!(competing, Err(RetirementAdvanceError::Busy));
     }
 
@@ -2626,10 +2615,8 @@ mod tests {
             reg.channel_set_hw(target, 1, 6, 32, 0x1000, 0x2000),
             Some(64)
         );
-        let completed = unsafe {
-            reg.advance_channel_retirement(target, &mut [], |_, _, _| Ok::<(), u32>(()))
-        }
-        .unwrap();
+        let completed = reg.advance_channel_retirement(target, &mut [], |_, _, _| Ok::<(), u32>(()))
+            .unwrap();
         assert_eq!(completed.pending, 0);
         assert_eq!(reg.session_destroy(session), NV_ERR_IN_USE);
         reg.device_destroy(device);
