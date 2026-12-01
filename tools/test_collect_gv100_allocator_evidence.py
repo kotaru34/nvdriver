@@ -63,6 +63,38 @@ _nv2rm:
             (None, 0xae340), ('_nv043260rm', None), ('_nv043255rm', None),
             ('_nv043273rm', None), ('_nv015317rm', None)))
 
+    def test_descriptor_retirement_profile(self):
+        targets = (('_nv043700rm', None), ('_nv013934rm', None))
+        self.assertEqual(collector.PROFILES['descriptor-retirement'], targets)
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d)
+            asm, obj, out = path / 'test.s', path / 'test.o', path / 'out.tar.gz'
+            asm.write_text('.text\n' + ''.join(
+                f'.globl {name}\n.type {name},@function\n{name}:\n'
+                f'    nop\n    ret\n.size {name}, .-{name}\n'
+                for name, _ in targets))
+            subprocess.run(['cc', '-c', str(asm), '-o', str(obj)], check=True)
+            args = ['collector', '--object', str(obj), '--output', str(out),
+                    '--profile', 'descriptor-retirement']
+            # Substitute only the fixture ELF digest; exercise actual selection and collection.
+            with patch('sys.argv', args), patch.object(collector, 'DIGEST', collector.digest(obj)):
+                collector.main()
+            with tarfile.open(out, 'r:gz') as archive:
+                self.assertEqual(set(archive.getnames()),
+                                 {'manifest.json', *(name + '.txt' for name, _ in targets)})
+                manifest = json.load(archive.extractfile('manifest.json'))
+                self.assertEqual(manifest['profile'], 'descriptor-retirement')
+                self.assertEqual([r['symbol'] for r in manifest['functions']],
+                                 [name for name, _ in targets])
+                for r in manifest['functions']:
+                    data = archive.extractfile(r['symbol'] + '.txt').read()
+                    self.assertEqual(r['size'], 2)
+                    self.assertEqual(r['section'], '.text')
+                    self.assertEqual(r['sha256'], hashlib.sha256(data).hexdigest())
+                    self.assertEqual(r['lines'], len(data.splitlines()))
+                self.assertTrue(all(m.isfile() and m.mode == 0o600 for m in archive.getmembers()))
+            self.assertEqual(stat.S_IMODE(out.stat().st_mode), 0o600)
+
     def test_private_archive_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as d:
             path = pathlib.Path(d)

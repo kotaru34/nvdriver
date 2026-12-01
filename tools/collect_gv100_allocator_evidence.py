@@ -16,6 +16,7 @@ PROFILES = {
     'alloc-params': TARGETS,
     'bookkeeping': ((None, 0xae340), ('_nv043260rm', None), ('_nv043255rm', None),
                     ('_nv043273rm', None), ('_nv015317rm', None)),
+    'descriptor-retirement': (('_nv043700rm', None), ('_nv013934rm', None)),
 }
 
 
