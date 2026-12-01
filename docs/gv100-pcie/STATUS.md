@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C051 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C052 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C051: [checkpoint](checkpoints/C051.md), [checked IRQ owner](UVM-01-CHECKED-IRQ-OWNER.md). Exact C049 2/2 host PASS (13 filtered each). Actual C IRQ checked transitions and explicit close slot, common successful arm rollback joins shared INTx too; 5 new fixture groups + 20 affected legacy cases pending, production compile pending. No new live caller or hardware action.
+C052: [checkpoint](checkpoints/C052.md), [checked Rust IRQ owner](UVM-01-RUST-IRQ-OWNER.md). Exact C051 25/25 C scenario groups PASS and actual production gate 11/11 PASS, 1000/1024 stack. CheckedIrq retains actual GPU/probe key, C binding and stable callback owner through failed close and external deferred drain. Two targeted integration tests and production compile pending. No live caller or GPU action.
+
+C051: [checkpoint](checkpoints/C051.md), [checked IRQ owner](UVM-01-CHECKED-IRQ-OWNER.md). Exact C049 2/2 host PASS (13 filtered each). Actual C IRQ checked transitions and explicit close slot, common successful arm rollback joins shared INTx too; 5 new fixture groups + 20 affected legacy cases and production build accepted C052. No new live caller or hardware action.
 
 C050: [checkpoint](checkpoints/C050.md), [runtime/IRQ admission audit](UVM-01-RUNTIME-IRQ-ADMISSION.md). Operator C049 production module gate 11/11 PASS, largest stack 1000/1024; IBT gate inactive. Two C049 host results subsequently accepted C051. Static audit of current GV100 teardown boundary, foreign IRQ bind and quiesce failure. Documentation only; no hardware action. Next checked IRQ ownership/transition fixtures after host evidence.
 

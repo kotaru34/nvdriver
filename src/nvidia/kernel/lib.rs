@@ -51,6 +51,8 @@ mod instance;
 #[allow(dead_code)]
 mod irq;
 #[allow(dead_code)]
+mod irq_owner;
+#[allow(dead_code)]
 mod lsf_image;
 #[allow(dead_code)]
 mod mmu_init;

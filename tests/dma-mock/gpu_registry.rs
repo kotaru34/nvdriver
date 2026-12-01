@@ -5,6 +5,14 @@ mod dma;
 mod gpu;
 #[path = "../../src/nvidia/kernel/gpu_registry.rs"]
 mod registry;
+#[cfg(nv_rs_irq_owner_fixture)]
+#[path = "../../src/nvidia/kernel/irq_owner.rs"]
+mod irq_owner;
+#[cfg(nv_rs_irq_owner_fixture)]
+#[path = "../irq-mock/owned.rs"]
+mod irq_owner_tests;
+#[cfg(nv_rs_irq_owner_fixture)]
+use registry as gpu_registry;
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},

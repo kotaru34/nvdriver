@@ -13,3 +13,7 @@ Common arm/quiesce implementation reuses original HAL mask/unmask and Linux IRQ 
 Extended existing actual C adapter fixture with five grouped checked-transition scenarios (20 existing legacy cases also run because common arm/quiesce/close changed). Wrong PCI, null/invalid tuple, unbound, exact duplicate even armed, wrong context and callbacks, every foreign transition with unchanged counters, bind mask failure, quiesce/close failure retention, unmask+rollback double failure, retry, shared INTx successful rollback join, removed-device cleanup. The synchronization hook attempts top/thread admission at the simulated join boundary and asserts they cannot enter; it is a single-threaded mock, NOT proof of actual Linux concurrency or deferred work. No new original algorithm test. Local Git network unavailable; no local full C fixture or kernel compilation claimed. Operator compile/run command in checkpoint. After fixture PASS, compile-only module gate required because common production path changed; no install/load.
 
 Next: dedicated IRQ-owned callback state, checked Rust registration lifetime/generation and deferred drain; do not mechanically switch LiveEngine to checked calls while mutable alias/stop ordering remains unsolved. Physical GPU/NInfer untouched; UVM/PWR/THERM gates open.
+
+## Subsequent evidence (C052)
+
+Operator C051 actual 25 scenario groups PASS and changed production C compilation/static gate 11/11 PASS. See C052 for sanitized JSON and scope.

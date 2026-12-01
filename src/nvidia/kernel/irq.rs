@@ -8,14 +8,8 @@ use core::{
 };
 use nv_rs_abi::NvStatus;
 use nv_rs_core::gpu::{gv100::load::access::PciAddress, msix};
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct IrqCallbacks {
-    pub mask: unsafe extern "C" fn(*mut c_void) -> i32,
-    pub unmask: unsafe extern "C" fn(*mut c_void) -> i32,
-    pub top: unsafe extern "C" fn(*mut c_void, u32) -> u32,
-    pub thread: unsafe extern "C" fn(*mut c_void, u32),
-}
+pub use crate::irq_owner::IrqCallbacks;
+use crate::{gpu::GpuLease, gpu_registry, irq_owner::CheckedIrq};
 pub const MSIX: u32 = 1;
 pub const MSI: u32 = 2;
 pub const INTX: u32 = 4;
@@ -136,6 +130,33 @@ impl ColdRegistration {
             return Err((status, self));
         }
         Ok(self.0)
+    }
+
+    /// Transfer the exact cold registration to the checked, externally
+    /// retained owner. Failure preserves the original cold owner and state.
+    /// # Safety
+    /// See CheckedIrq::bind_cold. In particular, state owns stable callback
+    /// storage independently of LiveEngine and remains valid on every failure.
+    #[allow(clippy::result_large_err)]
+    pub(crate) unsafe fn bind_owned<C>(
+        mut self,
+        gpu: GpuLease,
+        key: gpu_registry::Key,
+        ops: IrqCallbacks,
+        context: NonNull<c_void>,
+        state: C,
+    ) -> Result<CheckedIrq<C>, (i32, Self, GpuLease, C)> {
+        let raw = match self.0.pointer() {
+            Ok(raw) => raw,
+            Err(error) => return Err((error, self, gpu, state)),
+        };
+        match CheckedIrq::bind_cold(raw, gpu, key, ops, context, state) {
+            Ok(owner) => {
+                self.0.raw = None;
+                Ok(owner)
+            }
+            Err((error, gpu, state)) => Err((error, self, gpu, state)),
+        }
     }
 
     pub(crate) fn mode(&self) -> u32 {

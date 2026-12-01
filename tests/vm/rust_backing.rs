@@ -23,6 +23,8 @@ mod hypervisor;
 mod instance;
 #[path = "../../src/nvidia/kernel/irq.rs"]
 mod irq;
+#[path = "../../src/nvidia/kernel/irq_owner.rs"]
+mod irq_owner;
 #[path = "../../src/nvidia/kernel/nano_timer.rs"]
 mod nano_timer;
 #[path = "nano_timer.rs"]

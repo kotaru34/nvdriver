@@ -32,7 +32,13 @@ static void mutex_lock(struct mutex*m){(void)m;}
 static void mutex_unlock(struct mutex*m){(void)m;}
 struct device {int unused;};
 struct pci_dev {struct device dev;bool msix_enabled,msi_enabled;};
+/* The Rust ownership fixture uses the existing real GPU registry/DMA
+ * fixture's opaque PCI lease; only the accessor functions cross that seam. */
+#ifdef NV_RS_IRQ_OWNER_FIXTURE
+struct nv_rs_pci;
+#else
 struct nv_rs_pci {struct pci_dev pdev;bool removed;int refs;};
+#endif
 static struct pci_dev*to_pci_dev(struct device*d){return (struct pci_dev*)d;}
 static int module_refs,allocated_vectors,requested_handlers,syncs,enables,disables;
 static int fail_alloc,fail_request=-1,vector_result=2,choose_mode=PCI_IRQ_MSIX,module_available=1;
