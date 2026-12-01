@@ -19,6 +19,16 @@ from collect_gv100_allocator_evidence import DIGEST, collect, digest, select, sy
 
 ANCHORS = ('_nv037657rm', '_nv037647rm', '_nv037665rm',
            '_nv037672rm', '_nv037628rm', '_nv037659rm')
+# C067 recovered selector pair. Prioritize direct selected callbacks and
+# actual binder/stage caller references, not the other profiles.
+SELECTED_ANCHORS = ('_nv005896rm', '_nv037777rm', '_nv037522rm')
+SELECTED_TARGETS = (
+    ('_nv037770rm', None), ('_nv030645rm', None),
+    ('_nv037553rm', None), (None, 0xc47cf0), (None, 0xc47c40),
+    (None, 0xc4aae0), (None, 0xc4a9f0), (None, 0xc47c90),
+    ('_nv037760rm', None), ('_nv037753rm', None),
+    (None, 0xc47cc0), (None, 0xc4aa10),
+)
 MAX_SITES = 512
 MAX_BODIES = 32
 MAX_CODE = 65536
@@ -52,10 +62,10 @@ def enclosing(starts, at_start, site):
     return (name, start, size)
 
 
-def references(obj, records):
+def references(obj, records, anchor_names=ANCHORS, include_direct=False):
     from elftools.elf.elffile import ELFFile
 
-    anchors = {name: select(records, name, None)[1] for name in ANCHORS}
+    anchors = {name: select(records, name, None)[1] for name in anchor_names}
     by_offset = {}
     for name, address in anchors.items():
         by_offset.setdefault(address, []).append(name)
@@ -123,9 +133,10 @@ def references(obj, records):
                         (direct_bodies if direct else address_bodies).add(owner)
     # Address-bearing candidates are more relevant to object construction
     # than calls to a wrapper. Keep ALL sites even when bodies are omitted.
-    chosen = address_bodies if address_bodies else direct_bodies
+    chosen = (address_bodies | direct_bodies) if include_direct else (address_bodies if address_bodies else direct_bodies)
     bodies = sorted(chosen, key=lambda x: (x[1], x[0]))
-    selection = 'address candidates' if address_bodies else 'direct candidates (no address candidates)'
+    selection = ('address and direct candidates' if include_direct else
+                 'address candidates' if address_bodies else 'direct candidates (no address candidates)')
     code_bytes = sum(size for _, _, size in bodies)
     if len(bodies) > MAX_BODIES or code_bytes > MAX_CODE:
         return anchors, sites, [], selection + '; body limits exceeded, metadata only'
@@ -138,21 +149,44 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--object', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--profile', choices=('group-wait-intr-xrefs', 'group-wait-intr-selected'),
+                        default='group-wait-intr-xrefs')
     a = parser.parse_args()
     obj = a.object.resolve(strict=True)
     if digest(obj) != DIGEST:
         parser.error('original object SHA256 mismatch')
     try:
         records = symbols(obj)
-        anchors, sites, bodies, selection = references(obj, records)
-        output, listings = collect(obj, [(name, offset) for name, offset, _ in bodies]) if bodies else ({}, [])
+        selected = a.profile == 'group-wait-intr-selected'
+        anchors, sites, bodies, selection = references(
+            obj, records, SELECTED_ANCHORS if selected else ANCHORS, include_direct=selected)
+        mandatory = [select(records, name, offset) for name, offset in SELECTED_TARGETS] if selected else []
+        if len(set(mandatory)) != len(mandatory):
+            raise ValueError('duplicate mandatory target')
+        def bounded(rows):
+            return (len(rows) <= MAX_BODIES and sum(size for _, _, size in rows) <= MAX_CODE
+                    and len({name for name, _, _ in rows}) == len(rows))
+        if not bounded(mandatory):
+            raise ValueError('selected target limits exceeded')
+        combined = sorted(set(mandatory) | set(bodies), key=lambda x: (x[1], x[0]))
+        if not bounded(combined):
+            combined = mandatory
+            selection += '; combined limits exceeded, selected bodies only'
+        output, listings = collect(obj, [(name, offset) for name, offset, _ in combined]) if combined else ({}, [])
         if sum(map(len, output.values())) > MAX_LISTINGS:
-            output, listings = {}, []
-            selection += '; listing limit exceeded, metadata only'
+            if mandatory:
+                output, listings = collect(obj, [(name, offset) for name, offset, _ in mandatory])
+                if sum(map(len, output.values())) > MAX_LISTINGS:
+                    raise ValueError('selected listing limit exceeded')
+                selection += '; listing limit exceeded, selected bodies only'
+            else:
+                output, listings = {}, []
+                selection += '; listing limit exceeded, metadata only'
         if digest(obj) != DIGEST:
             raise ValueError('original object changed during collection')
         metadata = {
-            'original_sha256': DIGEST, 'profile': 'group-wait-intr-xrefs',
+            'original_sha256': DIGEST, 'profile': a.profile,
+            'mandatory_targets': [name for name, _, _ in mandatory],
             'anchors': {name: hex(offset) for name, offset in anchors.items()},
             'sites': sites,
             'body_selection': selection,
@@ -182,6 +216,7 @@ def main():
         'sites_per_anchor': {name: sum(site['anchor'] == name for site in sites)
                              for name in anchors},
         'body_selection': selection,
+        'mandatory_targets': metadata['mandatory_targets'],
         'functions': listings,
         'scope': metadata['scope'],
     }, indent=2))

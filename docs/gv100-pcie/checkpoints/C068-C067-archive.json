@@ -1,0 +1,13 @@
+{
+  "archive_bytes": 13307,
+  "archive_sha256": "c3602ba632125531b919b70c6e5d31432f96fb29dcfa81233d37c079975ecc92",
+  "regular_members": 2,
+  "listing_hashes_verified": 1,
+  "elf_symbol_bytes": 9594,
+  "listing_lines": 1580,
+  "instruction_addresses": 1573,
+  "first_instruction": "0xc47f10",
+  "last_instruction": "0xc4a485",
+  "relocation_sites_verified_in_listing": 7,
+  "scope": "Archive read without extraction; manifest matches operator summary, listing hash, line count and strictly increasing unique addresses in declared extent verified. No independent original ELF."
+}

@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C067 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C068 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C067: [checkpoint](checkpoints/C067.md), [Intr graph/recovery](UVM-01-INTR-GRAPH-RECOVERY.md). C066 32 original composed cases PASS, operator tests OK interpreted as C066 two and C064/C065 five core PASS. Cumulative 6009 original, 48 core, 18 host. Persistent Retained provider/timing/token/latch across pass scopes; two new tests plus two relevant regression tests pending. Bounded static six-anchor relocation collector to identify actual constructor/binding candidates; no assumed counts or live HAL. No GPU action.
+C068: [checkpoint](checkpoints/C068.md), [selected Intr binder](UVM-01-INTR-SELECTED-BINDER.md). C067 four Rust tests PASS (two new), archive independently verified seven relocations in _nv005896rm. Cumulative 6009 original, 50 core, 18 host. Static selected profile0x23/0x02 matches known bindings; actual caller provenance pending. New 13-case binder oracle and 12 mandatory selected callbacks plus binder/stage caller xrefs. Existing intr_init pre-init registers handlers separately from rows; reuse actual algorithms. No production code change/hardware action.
+
+C067: [checkpoint](checkpoints/C067.md), [Intr graph/recovery](UVM-01-INTR-GRAPH-RECOVERY.md). C066 32 original composed cases PASS, operator tests OK interpreted as C066 two and C064/C065 five core PASS. Cumulative 6009 original, 48 core, 18 host. Persistent Retained provider/timing/token/latch across pass scopes; two new tests plus two relevant regression tests accepted C068. Six-anchor collector completed; one binder listing and seven sites independently verified C068; no live HAL. No GPU action.
 
 C066: [checkpoint](checkpoints/C066.md), [composed direct stall pass](UVM-01-COMPOSED-STALL-PASS.md). C065 original601/601 PASS; eight private listings verified. Source25 lower callback/work queue evidence, direct default mask excludes0x25 before pre-HAL (actual mutation unverified). Composed existing core entry/pending/traversal/source/expiry/restore with retained token and scoped blocked latch. Two new core tests and 32 composed original cases accepted C067; five C064/C065 core tests also accepted by continuation. Actual controller/handler graph and runtime/deferred owner next. No live caller/hardware action.
 
