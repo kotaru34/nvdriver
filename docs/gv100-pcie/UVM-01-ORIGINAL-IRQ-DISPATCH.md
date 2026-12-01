@@ -22,3 +22,7 @@ New collector group-wait-irq-lower: _nv037630rm, _nv054076rm, _nv054075rm, _nv01
 ## Subsequent evidence (C057)
 
 Original wrapper/source 128+384 PASS. Lower archive independently verified, including actual mask, pending sample, timing expiry, context helper and alternate wrapper; see [C057 algorithms](UVM-01-ORIGINAL-IRQ-ALGORITHMS.md). No full original traversal or hardware proof.
+
+## Rollover address correction (C058)
+
+The prior summary of _nv013843rm rollover said the generation clears. Exact PC32 relocation arithmetic instead distinguishes main generation effective .bss+0x193e4 and rollover store .bss+0x193e0 (last row generation). The main generation may remain UINT32_MAX; new C058 entry-generation instruction probe checks this. See [C058 traversal](UVM-01-ORIGINAL-IRQ-TRAVERSAL.md). Do not implement from earlier shorthand.

@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "mask_cases": 40,
+  "pending_cases": 48,
+  "expiry_cases": 12,
+  "scope": "Original mask/pending/expiry leaves; fixture clear/HAL/clock/diagnostics, no full traversal or GPU proof"
+}

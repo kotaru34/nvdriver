@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C057 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C058 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C057: [checkpoint](checkpoints/C057.md), [original IRQ algorithms](UVM-01-ORIGINAL-IRQ-ALGORITHMS.md). C056 original wrapper 128/128 and source 384/384 PASS, lower archive seven listing hashes/ranges verified. Safe core real selected mask/pending/source/expiry/one-pass algorithms, five targeted tests plus 100 new lower original scenarios pending. No live caller or GPU action; actual full traversal/context/provider pending.
+C058: [checkpoint](checkpoints/C058.md), [original ordered traversal](UVM-01-ORIGINAL-IRQ-TRAVERSAL.md). C057 five core tests and 100 original lower cases PASS. Selected _nv013844rm safe core ordered registered rows, actual shared diagnostic ledger and pre/post policy; three Rust tests and 297 original scoped scenarios pending. Entry-generation rollover address distinction needs instruction proof. No live provider or hardware action.
+
+C057: [checkpoint](checkpoints/C057.md), [original IRQ algorithms](UVM-01-ORIGINAL-IRQ-ALGORITHMS.md). C056 original wrapper 128/128 and source 384/384 PASS, lower archive seven listing hashes/ranges verified. Safe core real selected mask/pending/source/expiry/one-pass algorithms, five targeted tests plus 100 lower original scenarios accepted C058. No live caller or GPU action; actual full traversal/context/provider pending.
 
 C056: [checkpoint](checkpoints/C056.md), [original IRQ dispatch](UVM-01-ORIGINAL-IRQ-DISPATCH.md). C055 private archive six listing hashes/ranges verified, 627 instruction addresses. _nv037737rm conditional common wrapper _nv037739rm; actual source leaf _nv037731rm vtable admission/service and timing stats. 128+384 original instruction cases accepted C057; seven lower helper listings independently verified. No production changes, no hardware action.
 

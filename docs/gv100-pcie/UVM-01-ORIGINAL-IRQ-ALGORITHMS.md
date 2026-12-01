@@ -21,3 +21,7 @@ New safe core gpu/stall_dispatch.rs: real select, sample_pending, dispatch_sourc
 Five targeted Rust tests: same 384 source matrix as accepted C056, 32 distinct one-pass wrapper combinations (C056 low-byte-zero subset), checked provider-error cleanup, 48 pending cases including noncanonical attached and reset high-byte distinction, 12 expiry cases plus report failure/retry, all 179 valid index selection. Same independent expected values where original scoped oracle already passed; not a direct new binary transcript comparison. New original lower oracle runs real mask helpers (40 cases incl raw tail/padding), pending sample leaf (48 cases, fixture clear/primary/augment/diagnostics) and expiry (12 cases, fixture clock/report, full controller snapshot). 100 additional executions pending, no previous oracle rerun. No local Rust compiler, original ELF or Unicorn execution. Source review/readback only. No driver module load or GPU/NInfer action; service state unverified.
 
 Next after actual results: full _nv013844rm selected ordered traversal and per-source error/diagnostic generation with actual source registration graph; obtain remaining context slot bodies and selected HAL bindings, then bind real owner and deferred completion. Do not equate ingress-only PMC bit ownership with entire original dispatcher. UVM/PWR/THERM gates remain open.
+
+## Subsequent evidence (C058)
+
+Five C057 core tests and 100 original lower cases PASS. See C058 for selected ordered traversal and entry-generation probes. No physical or live provider claim.
