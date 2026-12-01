@@ -274,9 +274,9 @@ def traversal(e, original):
     return count, ledger_count, 3
 
 
-def entry_generation(e, original):
-    # The observed PC32 relocations target different locations on rollover.
-    # Do NOT silently 'repair' original generation semantics in Rust.
+def entry_generation(e, original, rollover_only=False):
+    # The movl immediate follows its disp32: PC after the relocation field
+    # is +8, not +4. The rollover store targets the SAME generation dword.
     gpu, out = e.allocate(0x5400), e.allocate(8)
     bss = original.BASES['.bss']
     events, case = [], {}
@@ -301,6 +301,8 @@ def entry_generation(e, original):
 
     def clear(a):
         assert a[:3] == [bss + LEDGER, 0, COUNT * 12], a
+        assert e.d(bss + GENERATION) == 0, 'generation must clear before table'
+        assert e.read(bss + LEDGER, COUNT * 12) == b'\xa5' * (COUNT * 12)
         events.append('clear')
         e.write(a[0], bytes(a[2]))
         return a[0]
@@ -315,12 +317,13 @@ def entry_generation(e, original):
         events.append('status')
         return 0
 
-    for target, fn in [('_nv031390rm', lock_state), ('_nv053907rm', master),
-                       ('_nv054076rm', enter), ('_nv052705rm', clear),
-                       ('_nv047869rm', log), ('_nv046747rm', assertion)]:
-        e.install(target, fn)
+    hooks = [e.install(target, fn) for target, fn in [
+        ('_nv031390rm', lock_state), ('_nv053907rm', master),
+        ('_nv054076rm', enter), ('_nv052705rm', clear),
+        ('_nv047869rm', log), ('_nv046747rm', assertion)]]
     count = 0
-    for generation, status in itertools.product((0, MASK32 - 1, MASK32), (0, 0x55)):
+    generations = (MASK32,) if rollover_only else (0, MASK32 - 1, MASK32)
+    for generation, status in itertools.product(generations, (0, 0x55)):
         case['status'] = status
         e.write(bss + LEDGER, b'\xa5' * (COUNT * 12))
         e.wd(bss + GENERATION, generation)
@@ -333,33 +336,140 @@ def entry_generation(e, original):
             expected_gen, expected_table = generation, b'\xa5' * (COUNT * 12)
         elif generation == MASK32:
             expected.append('clear')
-            expected_gen, expected_table = MASK32, bytes(COUNT * 12)
+            expected_gen, expected_table = 0, bytes(COUNT * 12)
         else:
             expected_gen, expected_table = generation + 1, b'\xa5' * (COUNT * 12)
         assert events == expected, (generation, status, events)
-        assert e.d(bss + GENERATION) == expected_gen, (generation, status)
+        actual_gen = e.d(bss + GENERATION)
+        assert actual_gen == expected_gen, (generation, status, actual_gen, expected_gen)
         assert e.read(bss + LEDGER, COUNT * 12) == expected_table
         assert e.q(out) == (0 if status else 0x12345678)
         count += 1
+    for hook in hooks:
+        e.cpu.hook_del(hook)
+    e.handlers.clear()
+    assert count == (2 if rollover_only else 6)
+    return count
+
+
+def entry_admission(e, original):
+    gpu, out = e.allocate(0x5400), e.allocate(8)
+    bss = original.BASES['.bss']
+    events, case = [], {}
+    e.wd(gpu + 0xc9c, 0x1234)
+
+    def lock_state(a):
+        assert a[0] == gpu, a
+        events.append(('lock',))
+        return case['locked']
+
+    def allowed(a):
+        assert a[0] == 0x1234, a
+        events.append(('allowed',))
+        return case['allowed']
+
+    def master(a):
+        assert a[:5] == [gpu + 0x4120, 0, 0, 0, 0], a
+        events.append(('master',))
+        return case['master']
+
+    def enter(a):
+        assert a[:2] == [out, 0] and e.q(out) == 0, a
+        events.append(('enter',))
+        if not case['status']:
+            e.wq(out, 0x12345678)
+        return case['status']
+
+    def log(a):
+        assert a[0] == MODULE, a
+        line = a[1] >> 16
+        assert line in (0x69b, 0x6af, 0x6bb), a
+        events.append(('log', line, (a[2] & MASK32) if a[1] & 0x1000 else None))
+        return 0
+
+    def assertion(a):
+        assert a[0] == 0x69b, a
+        events.append(('assert', a[0]))
+        return 0
+
+    def status(a):
+        assert a[:2] == [case['status'], 0x6bb], a
+        events.append(('status', a[0], a[1]))
+        return 0
+
+    hooks = [e.install(target, fn) for target, fn in [
+        ('_nv031390rm', lock_state), ('_nv054098rm', allowed),
+        ('_nv053907rm', master), ('_nv054076rm', enter),
+        ('_nv047869rm', log), ('_nv046745rm', assertion),
+        ('_nv046747rm', status)]]
+    # The 0x918 gate reads a WORD, not the entire dword.
+    flags = [(0x80, 0, 0, 0), (0, 0, 0, 0), (0x80, 0x80, 0, 0),
+             (0x80, 0, 1, 0), (0x80, 0, 0x100, 0),
+             (0x80, 0, 0, 0x80), (0x80, 0, 0x10000, 0)]
+    count = 0
+    for locked, admitted, raw, connection, context_status in itertools.product(
+            (0, 0x80), (0, 0x80), (0x140000a1, MASK32), flags, (0, 0x55)):
+        attached, reset917, reset918, reset926 = connection
+        case.update(locked=locked, allowed=admitted, master=raw, status=context_status)
+        e.wb(gpu + 0x915, attached)
+        e.wb(gpu + 0x917, reset917)
+        e.wd(gpu + 0x918, reset918)
+        e.wb(gpu + 0x926, reset926)
+        e.wq(out, 0)
+        e.write(bss + LEDGER, b'\xa5' * (COUNT * 12))
+        e.wd(bss + GENERATION, 7)
+        events.clear()
+        actual = e.call('_nv013843rm', gpu, out)
+        expected = [('lock',)]
+        if locked:
+            expected.append(('allowed',))
+            if not admitted:
+                expected += [('log', 0x69b, None), ('assert', 0x69b)]
+        expected.append(('master',))
+        if raw == MASK32:
+            expected.append(('log', 0x6af, MASK32))
+        if not attached or reset917 or reset918 & 0xffff or reset926:
+            code = 0xf
+        else:
+            expected.append(('enter',))
+            code = context_status
+            if code:
+                expected += [('log', 0x6bb, code), ('status', code, 0x6bb)]
+        assert actual == code and events == expected, (case, connection, actual, events, expected)
+        assert e.q(out) == (0 if code else 0x12345678)
+        assert e.d(bss + GENERATION) == (7 if code else 8)
+        assert e.read(bss + LEDGER, COUNT * 12) == b'\xa5' * (COUNT * 12)
+        count += 1
+    for hook in hooks:
+        e.cpu.hook_del(hook)
+    e.handlers.clear()
+    assert count == 112
     return count
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--object', type=Path, required=True)
+    parser.add_argument('--entry-only', action='store_true',
+                        help='only C058 outstanding rollover cases and new admission matrix')
     args = parser.parse_args()
     if not __debug__:
         parser.error('assertions must be enabled')
     import rmapi_binary_emulator as original
     original.ORIGINAL = args.object.resolve(strict=True)
     e = original.Emulator()
-    life, ledger, edges = traversal(e, original)
+    result = {'passed': True, 'original_sha256': original.DIGEST}
+    if not args.entry_only:
+        life, ledger, edges = traversal(e, original)
+        result.update(lifecycle_cases=life, ledger_cases=ledger, edge_cases=edges)
+        e.reset()
+    result['entry_generation_cases'] = entry_generation(e, original, args.entry_only)
     e.reset()
-    entry = entry_generation(e, original)
-    print(json.dumps({'passed': True, 'original_sha256': original.DIGEST,
-                      'lifecycle_cases': life, 'ledger_cases': ledger,
-                      'edge_cases': edges, 'entry_generation_cases': entry,
-                      'scope': 'Original traversal/entry instructions; iterator/source/context/HAL/diagnostic fixtures, no GPU or real context proof'}, indent=2))
+    result['entry_admission_cases'] = entry_admission(e, original)
+    result['scope'] = ('Original entry instructions; lock/context/HAL/diagnostic fixtures, no GPU or real context proof'
+                       if args.entry_only else
+                       'Original traversal/entry instructions; iterator/source/context/HAL/diagnostic fixtures, no GPU or real context proof')
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == '__main__':

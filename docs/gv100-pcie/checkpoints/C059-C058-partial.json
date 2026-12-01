@@ -1,0 +1,17 @@
+{
+  "source": "Operator reports three targeted Rust tests passed; traceback reached entry_generation assertion after traversal returned and earlier generation cases completed",
+  "passed": false,
+  "core_tests_passed": 3,
+  "traversal_lifecycle_cases": 192,
+  "traversal_ledger_cases": 96,
+  "traversal_edge_cases": 3,
+  "entry_generation_cases_completed": 4,
+  "entry_generation_failure": {
+    "generation": 4294967295,
+    "status": 0,
+    "assertion": "e.d(bss + GENERATION) == expected_gen",
+    "actual_value_not_printed": true
+  },
+  "entry_generation_remaining": 2,
+  "scope": "Inferred completed cases from exact script control flow and operator traceback; no final success JSON or original object digest printed in failed run"
+}

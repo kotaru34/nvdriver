@@ -26,3 +26,7 @@ Original wrapper/source 128+384 PASS. Lower archive independently verified, incl
 ## Rollover address correction (C058)
 
 The prior summary of _nv013843rm rollover said the generation clears. Exact PC32 relocation arithmetic instead distinguishes main generation effective .bss+0x193e4 and rollover store .bss+0x193e0 (last row generation). The main generation may remain UINT32_MAX; new C058 entry-generation instruction probe checks this. See [C058 traversal](UVM-01-ORIGINAL-IRQ-TRAVERSAL.md). Do not implement from earlier shorthand.
+
+## Rollover address correction (C059, supersedes C058)
+
+The C058 hypothesis above was incorrect. Original movl immediate instruction's next PC is relocation field+8, not +4. Rollover target is .bss+0x193dc+8=.bss+0x193e4, same generation as normal increment. Operator MAX assertion failed, no actual value printed. Corrected expectation zero and order check in C059; two outstanding cases pending. See [C059 entry](UVM-01-ORIGINAL-IRQ-ENTRY.md).
