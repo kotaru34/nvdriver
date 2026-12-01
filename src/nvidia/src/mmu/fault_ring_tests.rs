@@ -6,6 +6,8 @@ struct Memory {
     packets: [Packet; 3],
     log: Vec<(u8, u32)>,
     fail: Option<u8>,
+    hw_get: u32,
+    hw_put: u32,
 }
 impl Memory {
     fn new() -> Self {
@@ -13,6 +15,8 @@ impl Memory {
             packets: [Packet([1, 2, 3, 4, 5, 6, 7, 0x8000_0000]); 3],
             log: Vec::new(),
             fail: None,
+            hw_get: 0,
+            hw_put: 0,
         }
     }
     fn event(&mut self, kind: u8, index: u32) -> Result<(), NvStatus> {
@@ -52,6 +56,17 @@ impl Backing for Memory {
     }
     fn publish_get(&mut self, i: u32) -> Result<(), NvStatus> {
         self.event(6, i)
+    }
+}
+impl FaultPointers for Memory {
+    fn read_hw_get(&mut self) -> Result<u32, NvStatus> {
+        self.event(7, self.hw_get)?;
+        Ok(self.hw_get)
+    }
+
+    fn read_hw_put(&mut self) -> Result<u32, NvStatus> {
+        self.event(8, self.hw_put)?;
+        Ok(self.hw_put)
     }
 }
 struct Handler {
@@ -236,5 +251,76 @@ fn original_deferred_status_remaining_queue_and_notification_vectors() {
         assert_eq!(r.queued(), remaining);
         assert_eq!(handler.notifications != 0, notified);
         assert_eq!(r.failed_packet().is_some(), fail_at != 0);
+    }
+}
+
+#[test]
+fn group_wait_owned_ring_uses_live_pointers_and_actual_wrap_counter() {
+    use crate::fifo::group_wait::{fault_buffer_idle, FaultBufferReader};
+    let mut memory = Memory::new();
+    memory.packets[1] = Packet::default();
+    // Cached GET is 2, live fixture GET and PUT are 0 and 1.
+    memory.hw_get = 0;
+    memory.hw_put = 1;
+    let mut r = ring::<4>(memory, 2);
+    assert_eq!(r.counter(), Ok(17));
+    assert_eq!(fault_buffer_idle(&mut r), Ok(false));
+    assert_eq!(r.backing.log.as_slice(), &[(7, 0), (8, 1), (7, 0)]);
+    assert_eq!(r.copy_nonpolling(), Ok(2));
+    assert_eq!(r.cached_get(), 1);
+    assert_eq!(r.counter(), Ok(18));
+    r.backing.hw_get = 1;
+    r.backing.hw_put = 1;
+    r.backing.log.clear();
+    assert_eq!(fault_buffer_idle(&mut r), Ok(true));
+    assert_eq!(r.backing.log.as_slice(), &[(7, 1), (8, 1), (7, 1)]);
+    // Empty hardware observation does NOT imply empty deferred queue.
+    assert_eq!(r.queued(), 2);
+    assert!(r.pending());
+    assert_eq!(r.counter(), Ok(18));
+}
+
+#[test]
+fn group_wait_owned_ring_rejects_failed_transfer_and_deferred_packet() {
+    use crate::fifo::group_wait::{fault_buffer_idle, FaultBufferReader};
+    let mut r = ring::<1>(Memory::new(), 0);
+    assert_eq!(r.copy_nonpolling(), Err(Error::ShadowFull));
+    let before = r.backing.log.len();
+    assert_eq!(fault_buffer_idle(&mut r), Err(NvStatus(0x40)));
+    assert_eq!(r.get(), Err(NvStatus(0x40)));
+    assert_eq!(r.put(), Err(NvStatus(0x40)));
+    assert_eq!(r.backing.log.len(), before);
+    assert_eq!(r.queued(), 1);
+
+    let mut r = ring::<4>(Memory::new(), 0);
+    assert_eq!(r.copy_nonpolling(), Ok(3));
+    let mut handler = Handler::new();
+    handler.fail = true;
+    assert_eq!(r.process(&mut handler), Err(Error::Backend(NvStatus(0x40))));
+    let before = r.backing.log.len();
+    assert_eq!(fault_buffer_idle(&mut r), Err(NvStatus(0x40)));
+    assert_eq!(r.backing.log.len(), before);
+    assert!(r.failed_packet().is_some());
+    assert_eq!(r.queued(), 2);
+}
+
+#[test]
+fn group_wait_owned_ring_rejects_invalid_pointers_and_read_errors() {
+    use crate::fifo::group_wait::fault_buffer_idle;
+    for (get, put, fail, expected, reads) in [
+        (3, 0, None, NvStatus(0x40), 1),
+        (0, 3, None, NvStatus(0x40), 2),
+        (0, 0, Some(7), NvStatus(0x55), 1),
+        (0, 0, Some(8), NvStatus(0x55), 2),
+    ] {
+        let mut memory = Memory::new();
+        memory.hw_get = get;
+        memory.hw_put = put;
+        memory.fail = fail;
+        let mut r = ring::<4>(memory, 0);
+        assert_eq!(fault_buffer_idle(&mut r), Err(expected));
+        assert_eq!(r.backing.log.len(), reads);
+        assert_eq!(r.phase(), Phase::Idle);
+        assert_eq!(r.queued(), 0);
     }
 }

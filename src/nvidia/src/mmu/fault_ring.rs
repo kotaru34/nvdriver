@@ -29,6 +29,14 @@ pub trait Backing {
     fn release_writes(&mut self) -> Result<(), NvStatus>;
     fn publish_get(&mut self, index: u32) -> Result<(), NvStatus>;
 }
+/// Optional read-side capability of the SAME retained hardware backing.
+/// Return decoded live non-replayable GET/PUT pointer fields, never cached GET,
+/// a different ring, or an unrelated register owner. No default success.
+/// The implementing owner must serialize against fault transfer and removal.
+pub trait FaultPointers: Backing {
+    fn read_hw_get(&mut self) -> Result<u32, NvStatus>;
+    fn read_hw_put(&mut self) -> Result<u32, NvStatus>;
+}
 /// These are the real selected +0x410/+0x418 operations, not optional callbacks.
 /// A handler error can have partial channel/reset side effects. The owner retains
 /// that packet and does not retry it automatically or notify a successful drain.
@@ -293,6 +301,48 @@ impl<B: Backing, const N: usize> Ring<B, N> {
         Ok(())
     }
 }
+/// Reuse the transfer owner's real generation counter for group-preempt
+/// observations. The counter advances on non-replayable ring wrap, not on
+/// every packet or interrupt. Sampling alone is NOT deferred-work completion.
+/// The caller retains the same owner across all samples and must separately
+/// prove service of queued/failed work, interrupt drain and hardware lifetime.
+impl<B: FaultPointers, const N: usize> crate::fifo::group_wait::FaultBufferReader for Ring<B, N> {
+    fn counter(&mut self) -> Result<u64, NvStatus> {
+        self.check_observation_state()?;
+        Ok(self.epoch.load(Ordering::Acquire))
+    }
+
+    fn get(&mut self) -> Result<u32, NvStatus> {
+        self.check_observation_state()?;
+        let value = self.backing.read_hw_get()?;
+        if value >= self.entries {
+            return Err(NvStatus(0x40));
+        }
+        Ok(value)
+    }
+
+    fn put(&mut self) -> Result<u32, NvStatus> {
+        self.check_observation_state()?;
+        let value = self.backing.read_hw_put()?;
+        if value >= self.entries {
+            return Err(NvStatus(0x40));
+        }
+        Ok(value)
+    }
+}
+
+impl<B: Backing, const N: usize> Ring<B, N> {
+    fn check_observation_state(&self) -> Result<(), NvStatus> {
+        // A partial copy/publication or failed deferred packet cannot supply
+        // a checked observation. This intentionally fails closed rather than
+        // treating an equal pointer pair as recovery.
+        if self.phase != Phase::Idle || self.failed.is_some() {
+            return Err(NvStatus(0x40));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[path = "fault_ring_tests.rs"]
 mod tests;
