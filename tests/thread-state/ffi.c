@@ -9,18 +9,22 @@ static _Atomic unsigned storage, tasks, modules, locks;
 static _Thread_local uint64_t pid = 0x9876;
 static _Thread_local uint32_t cpu = 2, context, process_flags;
 static _Thread_local bool allocation_fail, module_fail;
+static _Thread_local unsigned allocation_fail_after;
 static _Thread_local unsigned held_locks;
 struct snapshot { uint64_t pid; uint32_t cpu, interrupt; };
 struct task { pthread_t owner; uint64_t pid; };
 void fixture_context(uint64_t id, uint32_t processor, uint32_t ctx, uint32_t flags)
 { pid=id; cpu=processor; context=ctx; process_flags=flags; }
-void fixture_fail(bool allocation, bool module) { allocation_fail=allocation; module_fail=module; }
+void fixture_fail(bool allocation, bool module)
+{ allocation_fail=allocation; module_fail=module; allocation_fail_after=0; }
+void fixture_fail_after(unsigned n) { allocation_fail_after=n; }
 uint64_t fixture_outstanding(void)
 { return atomic_load(&storage) | ((uint64_t)atomic_load(&tasks)<<16) |
          ((uint64_t)atomic_load(&modules)<<32) | ((uint64_t)atomic_load(&locks)<<48); }
 void *nv_rs_thread_storage_alloc(size_t bytes)
 {
     if (allocation_fail) { allocation_fail=false; return NULL; }
+    if (allocation_fail_after && --allocation_fail_after == 0) return NULL;
     void *p=calloc(1,bytes); if(p) atomic_fetch_add(&storage,1); return p;
 }
 void nv_rs_thread_storage_free(void *p) { assert(p); free(p); atomic_fetch_sub(&storage,1); }

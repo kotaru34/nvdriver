@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "acquire_cases": 224,
+  "release_cases": 24,
+  "lock_mask_cases": 36,
+  "lock_state_cases": 4,
+  "raw_clock_cases": 4,
+  "scope": "Original slot dispatch, lock-mask and clock leaves; fixture lower map/identity/clock calls, no actual slot ownership or GPU proof"
+}

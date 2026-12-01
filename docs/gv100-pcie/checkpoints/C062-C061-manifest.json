@@ -1,0 +1,71 @@
+{
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-context-leaves",
+  "functions": [
+    {
+      "symbol": "_nv016378rm",
+      "section": ".text",
+      "offset": "0xaf5a80",
+      "size": 132,
+      "lines": 39,
+      "sha256": "0e0efcbbce16713f030eee13784d445db5d679c451983a65100be0e030f1711a"
+    },
+    {
+      "symbol": "_nv016379rm",
+      "section": ".text",
+      "offset": "0xaf5c20",
+      "size": 139,
+      "lines": 40,
+      "sha256": "a1818d0119ed05e47a4d5df24ca00583c5303c0f3a820f60023240f1aa630728"
+    },
+    {
+      "symbol": "_nv016376rm",
+      "section": ".text",
+      "offset": "0xaf5cb0",
+      "size": 224,
+      "lines": 66,
+      "sha256": "250ec4ecf4c75d1ff0adbe68c5d538d05daec4c6f16b992338bf33640b1eb409"
+    },
+    {
+      "symbol": "_nv016377rm",
+      "section": ".text",
+      "offset": "0xaf5b10",
+      "size": 266,
+      "lines": 77,
+      "sha256": "caa330dc3055ca4f4b9d90826c938bb18756ef6c47886a27f5794dc94f1f3986"
+    },
+    {
+      "symbol": "_nv031391rm",
+      "section": ".text",
+      "offset": "0x40d50",
+      "size": 190,
+      "lines": 65,
+      "sha256": "cfe914d9af0b55588ede8403d3ab8a8770051f0a77920dbf3ce5550f9d9d2cf6"
+    },
+    {
+      "symbol": "_nv031420rm",
+      "section": ".text",
+      "offset": "0x3b0d0",
+      "size": 82,
+      "lines": 27,
+      "sha256": "8ce344dac06742f1aa4ba580e54dc8e5bc90ba2e958d9f04af75f645ec834f23"
+    },
+    {
+      "symbol": "_nv049648rm",
+      "section": ".text",
+      "offset": "0xd5fcb0",
+      "size": 83,
+      "lines": 33,
+      "sha256": "6f264ca2d47f7027448f1c432a0b4aa5ed775e0a328c453ce5175209cd849e30"
+    },
+    {
+      "symbol": "_nv049647rm",
+      "section": ".text",
+      "offset": "0xd613f0",
+      "size": 9,
+      "lines": 9,
+      "sha256": "92c945379a27a076de6ef25722c165062c19ff187d3dc58ce24c20aa7b50a414"
+    }
+  ],
+  "scope": "Private static listings only; no native execution or GPU access"
+}

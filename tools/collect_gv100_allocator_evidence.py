@@ -39,6 +39,12 @@ PROFILES = {
                                   (None, 0xaf5cb0), (None, 0xaf5b10),
                                   ('_nv031391rm', None), ('_nv031420rm', None),
                                   ('_nv049648rm', None), ('_nv049647rm', None)),
+    # Direct context/lock-state predicates and unresolved traversal providers.
+    'group-wait-context-provider': (('_nv052749rm', None), ('_nv052751rm', None),
+                                    ('_nv052698rm', None), ('_nv059479rm', None),
+                                    ('_nv031447rm', None), ('_nv031408rm', None),
+                                    ('_nv031335rm', None), ('_nv031550rm', None),
+                                    ('_nv031549rm', None), (None, 0x799ac0)),
 }
 
 

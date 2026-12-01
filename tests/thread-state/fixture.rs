@@ -551,3 +551,87 @@ fn original_irq_clock_separate_from_timeout_domain() {
     assert_eq!(raw.monotonic_ns(), 0);
     assert_eq!(coarse.monotonic_ns(), u64::MAX - 1);
 }
+
+#[test]
+fn original_irq_context_slot_nested_lifetime_and_exact_restore() {
+    use thread_state::context_slots::{Config, Slots};
+    context(0x9876, 2, 0, 0);
+    let registry = Registry::new(database(OS_TIMER), NonZeroU32::new(4).unwrap()).unwrap();
+    let mut entry = unsafe { registry.enter(0, 0, &mut Clock(10)).unwrap().unwrap() };
+    let before = unsafe { fixture_outstanding() };
+    let first = 7u64;
+    let second = 9u64;
+    let config = Config { enabled: 1, max_key: 1 };
+    let mut slots = Slots::new(&mut entry, config).unwrap();
+    assert_eq!(slots.references(), Ok(0));
+    let outer = slots.exchange(Some(&first)).unwrap();
+    assert_eq!(slots.current().unwrap(), Some(&first));
+    assert_eq!(unsafe { fixture_outstanding() }, before + 2);
+    assert_eq!(slots.exchange(Some(&second)).err(), Some(NvStatus::NOT_SUPPORTED));
+    let inner = slots.exchange(None).unwrap();
+    assert_eq!(slots.references(), Ok(2));
+    assert_eq!(slots.current(), Ok(None));
+    assert_eq!(slots.restore(outer), Err(NvStatus(0x40)));
+    assert_eq!(slots.close(), Err(NvStatus(0x40)));
+    context(99, 2, 0, 0);
+    assert_eq!(slots.restore(inner), Err(NvStatus(0x40)));
+    context(0x9876, 2, 0, 0);
+    assert_eq!(slots.references(), Ok(2));
+    assert_eq!(slots.restore(inner), Ok(()));
+    assert_eq!(slots.current(), Ok(Some(&first)));
+    assert_eq!(slots.references(), Ok(1));
+    assert_eq!(slots.restore(inner), Err(NvStatus(0x40)));
+    assert_eq!(slots.restore(outer), Ok(()));
+    assert_eq!(slots.references(), Ok(0));
+    assert_eq!(unsafe { fixture_outstanding() }, before);
+    let next = slots.exchange(None).unwrap();
+    assert_eq!(slots.restore(outer), Err(NvStatus(0x40)));
+    assert_eq!(slots.restore(next), Ok(()));
+    slots.close().unwrap();
+    assert_eq!(slots.references(), Err(NvStatus(0x40)));
+    drop(slots);
+    // New scope cannot accept an old token even if allocator reuses addresses.
+    let mut slots = Slots::new(&mut entry, config).unwrap();
+    let next = slots.exchange(None).unwrap();
+    assert_eq!(slots.restore(outer), Err(NvStatus(0x40)));
+    assert_eq!(slots.restore(next), Ok(()));
+    slots.close().unwrap();
+    drop(slots);
+    drop(entry);
+    drop(registry);
+    assert_eq!(unsafe { fixture_outstanding() }, 0);
+}
+
+#[test]
+fn original_irq_context_slot_allocation_failures_and_gate() {
+    use thread_state::context_slots::{Config, Slots};
+    extern "C" { fn fixture_fail_after(n: u32); }
+    context(0x9876, 2, 0, 0);
+    let registry = Registry::new(database(OS_TIMER), NonZeroU32::new(4).unwrap()).unwrap();
+    let mut entry = unsafe { registry.enter(0, 0, &mut Clock(10)).unwrap().unwrap() };
+    let before = unsafe { fixture_outstanding() };
+    assert_eq!(Slots::<u64>::new(&mut entry, Config { enabled: 0, max_key: 1 }).err(), Some(NvStatus(0x40)));
+    assert_eq!(Slots::<u64>::new(&mut entry, Config { enabled: 1, max_key: 0 }).err(), Some(NvStatus(0x40)));
+    let config = Config { enabled: 1, max_key: 1 };
+    let mut slots = Slots::<u64>::new(&mut entry, config).unwrap();
+    unsafe { fixture_fail_after(1); }
+    assert_eq!(slots.exchange(None).err(), Some(NvStatus(0x51)));
+    assert_eq!(unsafe { fixture_outstanding() }, before);
+    unsafe { fixture_fail_after(2); }
+    assert_eq!(slots.exchange(None).err(), Some(NvStatus(0x51)));
+    assert_eq!(slots.references(), Ok(0));
+    assert_eq!(unsafe { fixture_outstanding() }, before + 1);
+    let saved = slots.exchange(None).unwrap();
+    assert_eq!(unsafe { fixture_outstanding() }, before + 2);
+    assert_eq!(slots.restore(saved), Ok(()));
+    assert_eq!(unsafe { fixture_outstanding() }, before);
+    unsafe { fixture_fail_after(2); }
+    assert_eq!(slots.exchange(None).err(), Some(NvStatus(0x51)));
+    assert_eq!(unsafe { fixture_outstanding() }, before + 1);
+    slots.close().unwrap();
+    assert_eq!(unsafe { fixture_outstanding() }, before);
+    drop(slots);
+    drop(entry);
+    drop(registry);
+    assert_eq!(unsafe { fixture_outstanding() }, 0);
+}

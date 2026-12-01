@@ -29,6 +29,9 @@ extern "C" {
     fn nv_rs_gpu_module_get() -> bool;
     fn nv_rs_gpu_module_put();
 }
+#[path = "thread_context.rs"]
+pub mod context_slots;
+
 const INVALID_STATE: NvStatus = NvStatus(0x40);
 const NO_MEMORY: NvStatus = NvStatus(0x51);
 const NOT_FOUND: NvStatus = NvStatus(0x57);
@@ -211,6 +214,7 @@ impl Registry {
             registry: self,
             pointer,
             published: false,
+            context_open: false,
             _task: PhantomData,
         };
         ptr::write(
@@ -320,6 +324,7 @@ pub struct Entry<'a> {
     registry: &'a Registry,
     pointer: NonNull<StoredNode>,
     published: bool,
+    context_open: bool,
     _task: PhantomData<*mut ()>,
 }
 impl Entry<'_> {
