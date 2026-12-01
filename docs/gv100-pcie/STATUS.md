@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C036 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C037 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C036: [checkpoint](checkpoints/C036.md), [retirement snapshot and lock boundary](UVM-01-RETIREMENT-SNAPSHOT.md). Actual C035 87/87 PASS; total 1047 original allocator/finalizer scenarios with fixtures. Added checked non-destructive runlist snapshot to real registry, three targeted Rust tests pending target toolchain. Existing live path intentionally unchanged pending checked scheduler, lifetime and common lock. No hardware action.
+C037: [checkpoint](checkpoints/C037.md), [retirement progress](UVM-01-RETIREMENT-PROGRESS.md). Actual C036 snapshot tests 3/3 PASS. Staged single-channel retirement on actual registry, selected original six-bit operation order, provider errors retain pending state and CHID. Legacy parent/slot deletion blocked while staged; no live caller or final release. Three new Rust tests pending target, no hardware action.
+
+C036: [checkpoint](checkpoints/C036.md), [retirement snapshot and lock boundary](UVM-01-RETIREMENT-SNAPSHOT.md). Actual C035 87/87 PASS; total 1047 original allocator/finalizer scenarios with fixtures. Added checked non-destructive runlist snapshot to real registry, three targeted Rust tests accepted C037 (3/3 PASS). Existing live path intentionally unchanged pending checked scheduler, lifetime and common lock. No hardware action.
 
 C035: [checkpoint](checkpoints/C035.md). Actual C034 oracle failed in finalizer phase with original lower-free assertion 0x6e5 after early phase completed; likely reused Unicorn translated block bypassed newly installed hook. Independent CPU instance per phase, exact diagnostic sites and contextual traceback; no weakened checks. Target rerun 15+72 accepted C036, no runtime driver or hardware change.
 

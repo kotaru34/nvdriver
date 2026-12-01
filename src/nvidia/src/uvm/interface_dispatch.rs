@@ -59,6 +59,44 @@ pub struct RetirementSnapshot {
     pub count: usize,
 }
 
+/// Selected single-channel disable operation ordering from the original
+/// _nv028267rm table. These are internal progress bits, not an ABI.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum RetirementStep {
+    Disable = 0x20,
+    PreemptAndWait = 0x10,
+    RemoveFromRunlist = 0x08,
+    FlushRunlistAndWait = 0x04,
+    SnapshotStatus = 0x02,
+    Unbind = 0x01,
+}
+
+const RETIREMENT_STEPS: [RetirementStep; 6] = [
+    RetirementStep::Disable,
+    RetirementStep::PreemptAndWait,
+    RetirementStep::RemoveFromRunlist,
+    RetirementStep::FlushRunlistAndWait,
+    RetirementStep::SnapshotStatus,
+    RetirementStep::Unbind,
+];
+const RETIREMENT_ALL: u8 = 0x3f;
+
+/// Registry progress only. Even pending == 0 is NOT a backing-release receipt.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RetirementProgress {
+    pub channel: u64,
+    pub pending: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RetirementAdvanceError<E> {
+    Snapshot(RetirementSnapshotError),
+    Busy,
+    MultipleChannelsInTsg,
+    Provider { step: RetirementStep, error: E },
+}
+
 /// Static hardware description of a GPU exposed to `nvidia-uvm.ko`.
 #[derive(Clone, Copy, Debug)]
 pub struct UvmGpuDescriptor {
@@ -282,6 +320,8 @@ pub struct UvmInterfaceRegistry {
     p2p_objects: [Option<P2pObjectSlot>; MAX_UVM_P2P_OBJECTS],
     tsgs: [Option<TsgSlot>; MAX_UVM_TSGS],
     channels: [Option<ChannelSlot>; MAX_UVM_CHANNELS],
+    // One staged retirement until common runtime ownership is established.
+    retirement: Option<RetirementProgress>,
     paging_channels: [Option<PagingChannelSlot>; MAX_UVM_PAGING_CHANNELS],
     allocs: [Option<MemoryAllocSlot>; MAX_UVM_ALLOCS],
     access_cntrs: [Option<AccessCntrSlot>; MAX_UVM_ACCESS_CNTRS],
@@ -315,6 +355,7 @@ impl UvmInterfaceRegistry {
             p2p_objects: [None; MAX_UVM_P2P_OBJECTS],
             tsgs: [None; MAX_UVM_TSGS],
             channels: [None; MAX_UVM_CHANNELS],
+            retirement: None,
             paging_channels: [None; MAX_UVM_PAGING_CHANNELS],
             allocs: [None; MAX_UVM_ALLOCS],
             access_cntrs: [None; MAX_UVM_ACCESS_CNTRS],
@@ -439,6 +480,9 @@ impl UvmInterfaceRegistry {
 
     /// `nvUvmInterfaceSessionDestroy` (`nv_uvm_interface.c:220-230`).
     pub fn session_destroy(&mut self, session: u64) -> NvStatus {
+        if self.retirement.is_some() {
+            return NV_ERR_IN_USE;
+        }
         for slot in &mut self.sessions {
             if slot.is_some_and(|s| s.handle == session) {
                 *slot = None;
@@ -481,6 +525,9 @@ impl UvmInterfaceRegistry {
 
     /// `nvUvmInterfaceDeviceDestroy` (`nv_uvm_interface.c:258-266`).
     pub fn device_destroy(&mut self, device: u64) {
+        if self.retirement.is_some() {
+            return;
+        }
         let mut found = false;
         for slot in &mut self.devices {
             if slot.is_some_and(|d| d.handle == device) {
@@ -726,6 +773,9 @@ impl UvmInterfaceRegistry {
 
     /// `nvUvmInterfaceAddressSpaceDestroy` (`nv_uvm_interface.c:322-331`).
     pub fn address_space_destroy(&mut self, va_space: u64) -> NvStatus {
+        if self.retirement.is_some() {
+            return NV_ERR_IN_USE;
+        }
         let mut found = false;
         for slot in self.address_spaces.iter_mut() {
             if slot.is_some_and(|s| s.handle == va_space) {
@@ -878,6 +928,9 @@ impl UvmInterfaceRegistry {
 
     /// `nvUvmInterfaceTsgDestroy` (`nv_uvm_interface.c:577-583`).
     pub fn tsg_destroy(&mut self, tsg: u64) -> NvStatus {
+        if self.retirement.is_some() {
+            return NV_ERR_IN_USE;
+        }
         let mut found = false;
         for slot in self.tsgs.iter_mut() {
             if slot.is_some_and(|t| t.handle == tsg) {
@@ -903,6 +956,9 @@ impl UvmInterfaceRegistry {
         tsg: u64,
         params: UvmGpuChannelAllocParams,
     ) -> Result<u64, NvStatus> {
+        if self.retirement.is_some() {
+            return Err(NV_ERR_IN_USE);
+        }
         if params.num_gp_fifo_entries == 0 || !params.num_gp_fifo_entries.is_power_of_two() {
             return Err(NvStatus::INVALID_ARGUMENT);
         }
@@ -931,6 +987,9 @@ impl UvmInterfaceRegistry {
 
     /// `nvUvmInterfaceChannelDestroy` (`nv_uvm_interface.c:611-617`).
     pub fn channel_destroy(&mut self, channel: u64) -> NvStatus {
+        if self.retirement.is_some() {
+            return NV_ERR_IN_USE;
+        }
         for slot in self.channels.iter_mut() {
             if slot.is_some_and(|c| c.handle == channel) {
                 *slot = None;
@@ -1693,6 +1752,9 @@ impl UvmInterfaceRegistry {
         hw_inst_phys: u64,
         hw_userd_phys: u64,
     ) -> Option<u16> {
+        if self.retirement.is_some() {
+            return None;
+        }
         for (idx, slot) in self.channels.iter_mut().enumerate() {
             if let Some(c) = slot.as_mut() {
                 if c.handle == channel {
@@ -1764,6 +1826,87 @@ impl UvmInterfaceRegistry {
             hw_chid,
             count: required,
         })
+    }
+
+    /// Current staged transaction, if any. This does not grant release rights.
+    pub fn retirement_progress(&self) -> Option<RetirementProgress> {
+        self.retirement
+    }
+
+    /// Stage and advance the selected single-channel scheduler retirement.
+    /// Successful steps clear their bits; any provider error leaves that step
+    /// and all later steps pending. The channel slot remains reserved even
+    /// after all six steps finish. No mappings or backing are released here.
+    ///
+    /// The provider must implement the original selected HAL contracts.
+    /// In particular it must distinguish a completed wait from pending or
+    /// timeout and reconcile uncertain side effects before retrying a step.
+    /// The remove step updates the desired runlist, and the flush step must
+    /// confirm its publication/retirement. A status register read is not
+    /// by itself proof of quiescence. This is not a GPU-lost or group path.
+    ///
+    /// # Safety
+    /// The caller must own the live GPU generation, VA roots, channel identity,
+    /// backing, and all relevant pins for the entire transaction, including
+    /// between retries. It must serialize registry and engine mutations and
+    /// exclude conflicting legacy runlist rebuilds, remaps, removal, workers
+    /// and callbacks (or provide a proven lifetime/serialization protocol).
+    /// The same retained provider state must be used on retry. Returning Ok
+    /// from a provider step must mean that operation actually completed.
+    /// This staged API has no live caller or final release operation yet.
+    pub unsafe fn advance_channel_retirement<E>(
+        &mut self,
+        channel: u64,
+        out: &mut [(u16, u16, u64, u64)],
+        mut execute: impl FnMut(
+            RetirementStep,
+            &RetirementSnapshot,
+            &[(u16, u16, u64, u64)],
+        ) -> Result<(), E>,
+    ) -> Result<RetirementProgress, RetirementAdvanceError<E>> {
+        if self.retirement.is_some_and(|p| p.channel != channel) {
+            return Err(RetirementAdvanceError::Busy);
+        }
+        let target = self
+            .channels
+            .iter()
+            .flatten()
+            .find(|c| c.handle == channel && c.hw_inst_phys != 0)
+            .copied()
+            .ok_or(RetirementAdvanceError::Snapshot(
+                RetirementSnapshotError::MissingBoundChannel,
+            ))?;
+        // A shared TSG requires group-wide disable/preempt/sibling recovery,
+        // which this deliberately narrow staged API does not implement.
+        if self.channels.iter().flatten().any(|c| {
+            c.handle != channel
+                && (c.tsg_handle == target.tsg_handle
+                    || (c.hw_inst_phys != 0
+                        && c.hw_gpu_id == target.hw_gpu_id
+                        && c.hw_tsg_id == target.hw_tsg_id))
+        }) {
+            return Err(RetirementAdvanceError::MultipleChannelsInTsg);
+        }
+        let snapshot = self
+            .retirement_runlist_snapshot(channel, out)
+            .map_err(RetirementAdvanceError::Snapshot)?;
+        let mut progress = self.retirement.unwrap_or(RetirementProgress {
+            channel,
+            pending: RETIREMENT_ALL,
+        });
+        // Reserve identity before invoking the first fallible provider step.
+        self.retirement = Some(progress);
+        for step in RETIREMENT_STEPS {
+            let bit = step as u8;
+            if progress.pending & bit == 0 {
+                continue;
+            }
+            execute(step, &snapshot, &out[..snapshot.count])
+                .map_err(|error| RetirementAdvanceError::Provider { step, error })?;
+            progress.pending &= !bit;
+            self.retirement = Some(progress);
+        }
+        Ok(progress)
     }
 
     /// Collects all hardware-bound channels on `(gpu_id, runlist)` into `out`.
@@ -2301,6 +2444,213 @@ mod tests {
         assert_eq!(
             reg.retirement_runlist_snapshot(target, &mut []),
             Err(RetirementSnapshotError::MissingBoundChannel)
+        );
+    }
+
+    #[test]
+    fn retirement_progress_retries_every_failed_step_without_releasing_slot() {
+        for (index, failed) in RETIREMENT_STEPS.into_iter().enumerate() {
+            let mut reg = UvmInterfaceRegistry::new(false, false);
+            let tsg = retirement_test_tsg(&mut reg);
+            let target = retirement_test_channel(&mut reg, tsg);
+            assert_eq!(
+                reg.channel_set_hw(target, 1, 6, 32, 0x1000, 0x2000),
+                Some(64)
+            );
+            let mut calls = [RetirementStep::Disable; 7];
+            let mut n = 0;
+            // Pure fixtures: no actual hardware operation or release proof.
+            let first = unsafe {
+                reg.advance_channel_retirement(target, &mut [], |step, snapshot, entries| {
+                    assert_eq!(snapshot.channel, target);
+                    assert_eq!(snapshot.hw_chid, 64);
+                    assert!(entries.is_empty());
+                    calls[n] = step;
+                    n += 1;
+                    if step == failed {
+                        Err(7u32)
+                    } else {
+                        Ok(())
+                    }
+                })
+            };
+            assert_eq!(
+                first,
+                Err(RetirementAdvanceError::Provider {
+                    step: failed,
+                    error: 7,
+                })
+            );
+            let remaining = RETIREMENT_STEPS[index..]
+                .iter()
+                .fold(0u8, |mask, step| mask | *step as u8);
+            assert_eq!(
+                reg.retirement_progress(),
+                Some(RetirementProgress {
+                    channel: target,
+                    pending: remaining,
+                })
+            );
+            assert_eq!(&calls[..n], &RETIREMENT_STEPS[..=index]);
+            assert_eq!(reg.channel_destroy(target), NV_ERR_IN_USE);
+            assert_eq!(reg.tsg_destroy(tsg), NV_ERR_IN_USE);
+            assert_eq!(reg.channel_hw_info(target), Some((1, 6, 32, 64)));
+            assert_eq!(reg.channel_set_hw(target, 1, 6, 32, 0x5000, 0x6000), None);
+            let done = unsafe {
+                reg.advance_channel_retirement(target, &mut [], |step, _, _| {
+                    calls[n] = step;
+                    n += 1;
+                    Ok::<(), u32>(())
+                })
+            }
+            .unwrap();
+            assert_eq!(done.pending, 0);
+            assert_eq!(&calls[index + 1..n], &RETIREMENT_STEPS[index..]);
+            assert_eq!(n, 7);
+            assert_eq!(reg.channel_hw_chid(target), Some(64));
+            assert_eq!(reg.channel_destroy(target), NV_ERR_IN_USE);
+            let again = unsafe {
+                reg.advance_channel_retirement(target, &mut [], |_, _, _| -> Result<(), u32> {
+                    panic!("completed steps must not execute again")
+                })
+            };
+            assert_eq!(again, Ok(done));
+        }
+    }
+
+    #[test]
+    fn retirement_progress_rejects_capacity_and_group_before_provider() {
+        let mut reg = UvmInterfaceRegistry::new(false, false);
+        let tsg = retirement_test_tsg(&mut reg);
+        let vas = reg
+            .tsgs
+            .iter()
+            .flatten()
+            .find(|t| t.handle == tsg)
+            .unwrap()
+            .va_space_handle;
+        let peer_tsg = reg
+            .tsg_allocate(
+                vas,
+                UvmGpuTsgAllocParams {
+                    engine_type: 1,
+                    engine_index: 0,
+                },
+            )
+            .unwrap();
+        let target = retirement_test_channel(&mut reg, tsg);
+        let peer = retirement_test_channel(&mut reg, peer_tsg);
+        assert_eq!(
+            reg.channel_set_hw(target, 1, 6, 32, 0x1000, 0x2000),
+            Some(64)
+        );
+        assert_eq!(
+            reg.channel_set_hw(peer, 1, 6, 33, 0x3000, 0x4000),
+            Some(65)
+        );
+        let mut calls = 0;
+        let short = unsafe {
+            reg.advance_channel_retirement(target, &mut [], |_, _, _| {
+                calls += 1;
+                Ok::<(), u32>(())
+            })
+        };
+        assert_eq!(
+            short,
+            Err(RetirementAdvanceError::Snapshot(
+                RetirementSnapshotError::InsufficientCapacity { required: 1 }
+            ))
+        );
+        assert_eq!(reg.retirement_progress(), None);
+        let sibling = retirement_test_channel(&mut reg, tsg);
+        let mut out = [(0, 0, 0, 0); 1];
+        let group = unsafe {
+            reg.advance_channel_retirement(target, &mut out, |_, _, _| {
+                calls += 1;
+                Ok::<(), u32>(())
+            })
+        };
+        assert_eq!(group, Err(RetirementAdvanceError::MultipleChannelsInTsg));
+        assert_eq!(calls, 0);
+        assert_eq!(reg.retirement_progress(), None);
+        assert_eq!(reg.channel_destroy(sibling), NvStatus::OK);
+        let mut n = 0;
+        let done = unsafe {
+            reg.advance_channel_retirement(target, &mut out, |step, snapshot, entries| {
+                assert_eq!(step, RETIREMENT_STEPS[n]);
+                assert_eq!(snapshot.count, 1);
+                assert_eq!(entries, &[(33, 65, 0x3000, 0x4000)]);
+                n += 1;
+                Ok::<(), u32>(())
+            })
+        }
+        .unwrap();
+        assert_eq!(n, RETIREMENT_STEPS.len());
+        assert_eq!(done.pending, 0);
+        assert_eq!(reg.channel_hw_info(peer), Some((1, 6, 33, 65)));
+        let competing = unsafe {
+            reg.advance_channel_retirement(peer, &mut out, |_, _, _| -> Result<(), u32> {
+                panic!("second transaction must not execute")
+            })
+        };
+        assert_eq!(competing, Err(RetirementAdvanceError::Busy));
+    }
+
+    #[test]
+    fn retirement_progress_blocks_legacy_parent_cascade_even_after_unbind() {
+        let mut reg = UvmInterfaceRegistry::new(false, false);
+        let tsg = retirement_test_tsg(&mut reg);
+        let target = retirement_test_channel(&mut reg, tsg);
+        let vas = reg
+            .tsgs
+            .iter()
+            .flatten()
+            .find(|t| t.handle == tsg)
+            .unwrap()
+            .va_space_handle;
+        let device = reg
+            .address_spaces
+            .iter()
+            .flatten()
+            .find(|v| v.handle == vas)
+            .unwrap()
+            .device_handle;
+        let session = reg
+            .devices
+            .iter()
+            .flatten()
+            .find(|d| d.handle == device)
+            .unwrap()
+            .session_handle;
+        assert_eq!(
+            reg.channel_set_hw(target, 1, 6, 32, 0x1000, 0x2000),
+            Some(64)
+        );
+        let completed = unsafe {
+            reg.advance_channel_retirement(target, &mut [], |_, _, _| Ok::<(), u32>(()))
+        }
+        .unwrap();
+        assert_eq!(completed.pending, 0);
+        assert_eq!(reg.session_destroy(session), NV_ERR_IN_USE);
+        reg.device_destroy(device);
+        assert_eq!(reg.address_space_destroy(vas), NV_ERR_IN_USE);
+        assert_eq!(reg.tsg_destroy(tsg), NV_ERR_IN_USE);
+        assert_eq!(reg.channel_destroy(target), NV_ERR_IN_USE);
+        assert!(reg.device_gpu(device).is_ok());
+        assert!(reg.sessions.iter().flatten().any(|s| s.handle == session));
+        assert!(reg.address_spaces.iter().flatten().any(|v| v.handle == vas));
+        assert!(reg.tsgs.iter().flatten().any(|t| t.handle == tsg));
+        assert_eq!(reg.channel_hw_chid(target), Some(64));
+        assert_eq!(
+            reg.channel_allocate(
+                tsg,
+                UvmGpuChannelAllocParams {
+                    num_gp_fifo_entries: 1024,
+                    gp_fifo_loc: 1,
+                    gp_put_loc: 1,
+                },
+            ),
+            Err(NV_ERR_IN_USE)
         );
     }
 

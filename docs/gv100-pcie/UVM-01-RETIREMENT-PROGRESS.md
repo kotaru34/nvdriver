@@ -1,0 +1,17 @@
+# UVM-01 — staged single-channel retirement progress (C037)
+
+C036 operator result accepted: three actual Rust tests passed (44.75 s compilation, 1025 other unit tests filtered, no hardware test). Original 1047/1047 oracle scenarios unchanged.
+
+## Evidence and implementation
+
+Original _nv028267rm selected disable table, documented in analysis/closed-driver-580/rmapi-channel-slice-rea-notes.md:165–211, has pending mask 0x3f, operation order 0x20 disable, 0x10 preempt/wait, 0x8 remove, 0x4 flush/wait, 0x2 status snapshot, 0x1 unbind. On success each bit clears; failing operation normally stops remaining operations. Original group-wide and GPU-lost paths differ. This checkpoint implements a deliberately narrower internal orchestration contract, NOT original HAL algorithms or ABI parity.
+
+Added RetirementStep/RetirementProgress/RetirementAdvanceError and unsafe UvmInterfaceRegistry::advance_channel_retirement to actual registry. C036 checked snapshot must succeed before staging. Reject multiple channels in a TSG (also duplicate physical group identity) and competing retirement. One registry-wide staged transaction is conservative, not a claim about original locking. Preserve pending bits on error, clear only after provider confirms success, resume first pending step, retain slot and CHID even when pending=0. Provider must reconcile uncertain writes on retry; no automatic retry of raw register operations. No production provider exists. Internal result is not a release receipt.
+
+While staged, legacy direct channel/TSG/address-space/session destruction and device cascade are blocked, as are legacy channel allocation and rebinding. These guards are dormant in existing runtime (no caller of advance). They prevent these particular identity drops, not all mutation/ownership hazards. Void device destroy simply returns in the staged state; must replace with actual owner-managed teardown before activating staged API. Global blocking is intentionally temporary, not stock semantics. Existing live FFI/C bridge ignores errors, frees memory and can rebuild runlists including the retiring slot; caller must exclude conflicting paths and hold real lifetime/serialization protocol. Do not call staged API from live FFI yet. No final release API, no new backing allocator or raw MMIO.
+
+Three new host tests in real registry: injected failure at each of six original ordered operations and retry without repeating confirmed prefix, target CHID retained, completed retry no-op; short snapshot buffer/group rejection without provider calls, exact remaining peer data and competing-transaction rejection; parent cascades and reuse remain blocked after all steps finish. Fixtures explicitly only represent status/call order, no actual quiescence proof. Local Rust compiler unavailable; review of exact parent and new Git blob only, tests pending target.
+
+## Resume boundary
+
+Next establish checked actual selected GV100 TSG wait/provider (PBDMA, engine-context, fault-buffer drain; not the existing 0x2638 runlist-preempt primitive), checked runlist flush and mapping release, real generation-bound DMA/VRAM/module leases and common lock. Before exposing this transaction, add owner-mediated completion/abort/recovery, remove global staging restriction only with proven concurrency, and make C bridge preserve backing on all ambiguous failures. C037 intentionally cannot retire real hardware or release a staged slot. Do not use it as a production fix yet.
