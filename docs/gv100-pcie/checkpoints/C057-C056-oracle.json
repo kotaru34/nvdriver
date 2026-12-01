@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "wrapper_cases": 128,
+  "source_cases": 384,
+  "scope": "Original dispatcher wrapper and source leaf; explicit fixture callees, no full traversal or GPU proof"
+}

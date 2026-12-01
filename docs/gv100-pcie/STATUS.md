@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C056 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C057 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C056: [checkpoint](checkpoints/C056.md), [original IRQ dispatch](UVM-01-ORIGINAL-IRQ-DISPATCH.md). C055 private archive six listing hashes/ranges verified, 627 instruction addresses. _nv037737rm conditional common wrapper _nv037739rm; actual source leaf _nv037731rm vtable admission/service and timing stats. New 128+384 scoped original instruction cases pending plus seven lower helper targets. No production changes, no hardware action.
+C057: [checkpoint](checkpoints/C057.md), [original IRQ algorithms](UVM-01-ORIGINAL-IRQ-ALGORITHMS.md). C056 original wrapper 128/128 and source 384/384 PASS, lower archive seven listing hashes/ranges verified. Safe core real selected mask/pending/source/expiry/one-pass algorithms, five targeted tests plus 100 new lower original scenarios pending. No live caller or GPU action; actual full traversal/context/provider pending.
+
+C056: [checkpoint](checkpoints/C056.md), [original IRQ dispatch](UVM-01-ORIGINAL-IRQ-DISPATCH.md). C055 private archive six listing hashes/ranges verified, 627 instruction addresses. _nv037737rm conditional common wrapper _nv037739rm; actual source leaf _nv037731rm vtable admission/service and timing stats. 128+384 original instruction cases accepted C057; seven lower helper listings independently verified. No production changes, no hardware action.
 
 C055: [checkpoint](checkpoints/C055.md), [original group-wait IRQ evidence](UVM-01-GROUP-WAIT-IRQ-EVIDENCE.md). Operator C054 2/2 host PASS and module gate 11/11 PASS, stack1000/1024. Actual saved group-wait caller invokes _nv037739rm (not _nv037737rm), fault phase GMMU+0x2e0. Digest-pinned private collector reports all six functions successfully (operator manifest in C055); private archive independently verified C056. No production changes; selected original instruction oracles and lower evidence pending. No hardware action.
 

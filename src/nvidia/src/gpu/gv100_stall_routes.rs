@@ -43,6 +43,12 @@ impl Engines {
         self.0[index / 64] |= 1 << (index % 64);
     }
 
+    /// _nv017885rm for a valid MC engine index.
+    pub fn remove(&mut self, engine: Engine) {
+        let index = usize::from(engine.0);
+        self.0[index / 64] &= !(1 << (index % 64));
+    }
+
     pub fn contains(&self, engine: Engine) -> bool {
         let index = usize::from(engine.0);
         (self.0[index / 64] & (1 << (index % 64))) != 0
