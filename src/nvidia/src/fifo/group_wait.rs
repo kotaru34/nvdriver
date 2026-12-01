@@ -1,5 +1,5 @@
 //! Selected GV100 group-preempt wait observations (_nv028059rm, _nv028037rm,
-//! _nv028339rm). No command issue, topology discovery, timeout or release.
+//! _nv028339rm). No command issue, topology discovery or release.
 //! Callers must retain the actual GPU, group and fault-buffer owner.
 
 use nv_rs_abi::NvStatus;
@@ -62,6 +62,209 @@ pub fn fault_buffer_idle(reader: &mut impl FaultBufferReader) -> Result<bool, Nv
         return Ok(false);
     }
     Ok(before == reader.counter()?)
+}
+
+/// The selected wait operates only after confirmed command issue and with
+/// a retained, immutable topology for the same live GPU/group generation.
+/// Topology entries are resolved by the actual owner, not inferred from a
+/// runlist number. A provider must never turn missing metadata into idle.
+pub trait WaitServices: FaultBufferReader {
+    fn pbdma_status(&mut self, id: u32) -> Result<u32, NvStatus>;
+    fn engine_status(&mut self, descriptor: u32) -> Result<u32, NvStatus>;
+    fn service_interrupts(&mut self) -> Result<(), NvStatus>;
+    fn yield_now(&mut self) -> Result<(), NvStatus>;
+    /// Check the SAME caller-owned timeout record across all wait phases.
+    fn check_timeout(&mut self, source_line: u32) -> Result<NvStatus, NvStatus>;
+    /// Selected engine timeout recovery; never turns a timeout into success.
+    fn recover_engine_timeout(&mut self, descriptor: u32) -> Result<(), NvStatus>;
+    fn service_fault_buffer(&mut self) -> Result<(), NvStatus>;
+    fn finish_fault_buffer(&mut self) -> Result<(), NvStatus>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WaitPhase {
+    Pbdma(usize),
+    Engine(usize),
+    Fault,
+    Complete,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WaitError {
+    UnsupportedTopology,
+    Provider { phase: WaitPhase, status: NvStatus },
+    InvalidPbdma { id: u32, observation: PbdmaObservation },
+    TimedOut(WaitPhase),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WaitProgress {
+    Pending(WaitPhase),
+    Complete,
+}
+
+/// Bounded, selected ordinary single-channel GV100 wait orchestration.
+/// Not a hardware ownership token; no release authority is granted here.
+/// On error the wait is terminal and all resources must remain retained.
+/// Recovery/restart requires an independently checked owner protocol.
+pub struct GroupWait<'a> {
+    tsg: u32,
+    chid: u32,
+    pbdmas: &'a [u32],
+    engines: &'a [u32],
+    phase: WaitPhase,
+    timeout_seen: bool,
+    serviced_faults: bool,
+    failed: Option<WaitError>,
+}
+
+impl<'a> GroupWait<'a> {
+    /// Deliberately narrow admission: nonempty, deduplicated PBDMA and
+    /// matching-engine lists. Empty/unsupported original paths are not
+    /// implemented. The caller must attest complete topology and selection,
+    /// not pass an arbitrary subset. This safe core cannot attest hardware.
+    pub fn new(
+        tsg: u32,
+        chid: u32,
+        pbdmas: &'a [u32],
+        engines: &'a [u32],
+    ) -> Result<Self, WaitError> {
+        fn valid(ids: &[u32]) -> bool {
+            !ids.is_empty()
+                && ids.iter().enumerate().all(|(i, id)| !ids[..i].contains(id))
+        }
+        if tsg >= 4096 || chid >= 4096 || !valid(pbdmas) || !valid(engines) {
+            return Err(WaitError::UnsupportedTopology);
+        }
+        Ok(Self {
+            tsg,
+            chid,
+            pbdmas,
+            engines,
+            phase: WaitPhase::Pbdma(0),
+            timeout_seen: false,
+            serviced_faults: false,
+            failed: None,
+        })
+    }
+
+    pub fn phase(&self) -> WaitPhase {
+        self.phase
+    }
+
+    fn provider_error(&self, status: NvStatus) -> WaitError {
+        WaitError::Provider { phase: self.phase, status }
+    }
+
+    fn timeout(&self, services: &mut impl WaitServices, line: u32) -> Result<bool, WaitError> {
+        let status = services.check_timeout(line).map_err(|s| self.provider_error(s))?;
+        match status.0 {
+            0 => Ok(false),
+            0x65 => Ok(true),
+            // Fail closed on other executed errors; do not silently proceed.
+            _ => Err(self.provider_error(status)),
+        }
+    }
+
+    fn sample(&mut self, services: &mut impl WaitServices) -> Result<(), WaitError> {
+        match self.phase {
+            WaitPhase::Pbdma(index) => {
+                let id = self.pbdmas[index];
+                let raw = services.pbdma_status(id).map_err(|s| self.provider_error(s))?;
+                let observation = pbdma_observation(raw, self.tsg);
+                // Original diagnoses invalid type bits; a checked retirement
+                // cannot use such a sample to prove completion.
+                if observation.unexpected_current_type || observation.unexpected_next_type {
+                    return Err(WaitError::InvalidPbdma { id, observation });
+                }
+                if !observation.busy {
+                    self.timeout_seen = false;
+                    self.phase = if index + 1 == self.pbdmas.len() {
+                        WaitPhase::Engine(0)
+                    } else {
+                        WaitPhase::Pbdma(index + 1)
+                    };
+                } else {
+                    // Original checks busy again AFTER a timeout result.
+                    if self.timeout_seen {
+                        return Err(WaitError::TimedOut(self.phase));
+                    }
+                    services.service_interrupts().map_err(|s| self.provider_error(s))?;
+                    services.yield_now().map_err(|s| self.provider_error(s))?;
+                    self.timeout_seen = self.timeout(services, 0x4b6)?;
+                }
+            }
+            WaitPhase::Engine(index) => {
+                let descriptor = self.engines[index];
+                let raw = services.engine_status(descriptor).map_err(|s| self.provider_error(s))?;
+                if !engine_busy(raw, self.tsg, self.chid) {
+                    self.timeout_seen = false;
+                    self.phase = if index + 1 == self.engines.len() {
+                        WaitPhase::Fault
+                    } else {
+                        WaitPhase::Engine(index + 1)
+                    };
+                } else {
+                    if self.timeout_seen {
+                        services.recover_engine_timeout(descriptor)
+                            .map_err(|s| self.provider_error(s))?;
+                        return Err(WaitError::TimedOut(self.phase));
+                    }
+                    services.service_interrupts().map_err(|s| self.provider_error(s))?;
+                    services.yield_now().map_err(|s| self.provider_error(s))?;
+                    self.timeout_seen = self.timeout(services, 0x4f7)?;
+                }
+            }
+            WaitPhase::Fault => {
+                if fault_buffer_idle(services).map_err(|s| self.provider_error(s))? {
+                    if self.serviced_faults {
+                        // Original logs an executed error here and returns OK.
+                        // A checked retirement must instead preserve failure.
+                        services.finish_fault_buffer().map_err(|s| self.provider_error(s))?;
+                    }
+                    self.phase = WaitPhase::Complete;
+                } else {
+                    services.service_fault_buffer().map_err(|s| self.provider_error(s))?;
+                    self.serviced_faults = true;
+                    services.yield_now().map_err(|s| self.provider_error(s))?;
+                    // Fault loop exits immediately, without another sample.
+                    if self.timeout(services, 0x53d)? {
+                        return Err(WaitError::TimedOut(self.phase));
+                    }
+                }
+            }
+            WaitPhase::Complete => {}
+        }
+        Ok(())
+    }
+
+    /// Bound observations per call, not the underlying provider's latency.
+    /// Pending preserves cursor, timeout observation and service state.
+    /// A caller must reuse the same retained owner and shared timeout record,
+    /// and exclude conflicting mutation across calls. No command is reissued.
+    pub fn poll(
+        &mut self,
+        services: &mut impl WaitServices,
+        budget: core::num::NonZeroU32,
+    ) -> Result<WaitProgress, WaitError> {
+        if let Some(error) = self.failed {
+            return Err(error);
+        }
+        for _ in 0..budget.get() {
+            if self.phase == WaitPhase::Complete {
+                break;
+            }
+            if let Err(error) = self.sample(services) {
+                self.failed = Some(error);
+                return Err(error);
+            }
+        }
+        if self.phase == WaitPhase::Complete {
+            Ok(WaitProgress::Complete)
+        } else {
+            Ok(WaitProgress::Pending(self.phase))
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C039 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C040 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C039: [checkpoint](checkpoints/C039.md), [group wait observations](UVM-01-GROUP-WAIT.md). Actual C038 retirement progress tests 3/3 PASS. Exact saved original selected PBDMA/engine predicates and fault sample order implemented in safe FIFO core. Four new Rust tests and new 512+1440 original predicate oracle pending target. No full wait/provider or live integration, no hardware action.
+C040: [checkpoint](checkpoints/C040.md), [bounded group wait](UVM-01-GROUP-WAIT-LOOP.md). Actual C039 4/4 Rust and 1952/1952 original predicate cases PASS, cumulative original 2999. Staged bounded selected wait orchestration with terminal errors and exact timeout reread distinction; five new Rust tests pending. One missing original counter helper requested privately. No live provider or hardware action.
+
+C039: [checkpoint](checkpoints/C039.md), [group wait observations](UVM-01-GROUP-WAIT.md). Actual C038 retirement progress tests 3/3 PASS. Exact saved original selected PBDMA/engine predicates and fault sample order implemented in safe FIFO core. Four Rust tests and 512+1440 original predicate oracle accepted C040. No full wait/provider or live integration, no hardware action.
 
 C038: [checkpoint](checkpoints/C038.md). C037 failed compilation because safe core forbids unsafe_code (one declaration, eight test blocks). Corrected metadata-only API to safe Rust, preserved algorithm and test assertions, unchanged crate policy; any future real kernel provider must enforce ownership at its own boundary. Target tests accepted C039 (3/3 PASS); no hardware action.
 

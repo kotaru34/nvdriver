@@ -151,3 +151,240 @@ fn group_wait_fault_observation_propagates_each_provider_error() {
         assert_eq!(sample.calls, fail_at + 1);
     }
 }
+
+extern crate std;
+use std::collections::VecDeque;
+use std::vec::Vec;
+use core::num::NonZeroU32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Event {
+    Pbdma(u32),
+    Engine(u32),
+    Interrupt,
+    Yield,
+    Timeout(u32),
+    Recover(u32),
+    Counter,
+    Get,
+    Put,
+    ServiceFault,
+    FinishFault,
+}
+
+#[derive(Default)]
+struct WaitFixture {
+    pbdma: VecDeque<u32>,
+    engine: VecDeque<u32>,
+    counters: VecDeque<u64>,
+    gets: VecDeque<u32>,
+    puts: VecDeque<u32>,
+    timeouts: VecDeque<NvStatus>,
+    events: Vec<Event>,
+    fail: Option<Event>,
+}
+
+impl WaitFixture {
+    fn record(&mut self, event: Event) -> Result<(), NvStatus> {
+        self.events.push(event);
+        if self.fail == Some(event) {
+            Err(NvStatus(0x40))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn stable_fault(&mut self) {
+        self.counters.extend([9, 9]);
+        self.gets.extend([7, 7]);
+        self.puts.push_back(7);
+    }
+
+    fn unstable_fault(&mut self) {
+        self.counters.push_back(8);
+        self.gets.extend([6, 6]);
+        self.puts.push_back(7);
+    }
+}
+
+impl FaultBufferReader for WaitFixture {
+    fn counter(&mut self) -> Result<u64, NvStatus> {
+        self.record(Event::Counter)?;
+        Ok(self.counters.pop_front().unwrap())
+    }
+    fn get(&mut self) -> Result<u32, NvStatus> {
+        self.record(Event::Get)?;
+        Ok(self.gets.pop_front().unwrap())
+    }
+    fn put(&mut self) -> Result<u32, NvStatus> {
+        self.record(Event::Put)?;
+        Ok(self.puts.pop_front().unwrap())
+    }
+}
+
+impl WaitServices for WaitFixture {
+    fn pbdma_status(&mut self, id: u32) -> Result<u32, NvStatus> {
+        self.record(Event::Pbdma(id))?;
+        Ok(self.pbdma.pop_front().unwrap())
+    }
+    fn engine_status(&mut self, descriptor: u32) -> Result<u32, NvStatus> {
+        self.record(Event::Engine(descriptor))?;
+        Ok(self.engine.pop_front().unwrap())
+    }
+    fn service_interrupts(&mut self) -> Result<(), NvStatus> {
+        self.record(Event::Interrupt)
+    }
+    fn yield_now(&mut self) -> Result<(), NvStatus> {
+        self.record(Event::Yield)
+    }
+    fn check_timeout(&mut self, line: u32) -> Result<NvStatus, NvStatus> {
+        self.record(Event::Timeout(line))?;
+        Ok(self.timeouts.pop_front().unwrap())
+    }
+    fn recover_engine_timeout(&mut self, descriptor: u32) -> Result<(), NvStatus> {
+        self.record(Event::Recover(descriptor))
+    }
+    fn service_fault_buffer(&mut self) -> Result<(), NvStatus> {
+        self.record(Event::ServiceFault)
+    }
+    fn finish_fault_buffer(&mut self) -> Result<(), NvStatus> {
+        self.record(Event::FinishFault)
+    }
+}
+
+fn one_sample() -> NonZeroU32 {
+    NonZeroU32::new(1).unwrap()
+}
+
+const BUSY: u32 = 0x3000 | 32;
+const ENGINES: [u32; 2] = [0x1234, 0x5678];
+const PBDMAS: [u32; 2] = [2, 5];
+
+#[test]
+fn group_wait_loop_bounded_resume_and_original_order() {
+    let mut wait = GroupWait::new(32, 64, &PBDMAS, &ENGINES).unwrap();
+    let mut f = WaitFixture::default();
+    f.pbdma.extend([BUSY, 0, 0]);
+    f.engine.extend([BUSY, 0, 0]);
+    f.timeouts.extend([NvStatus(0x65), NvStatus(0x65), NvStatus::OK]);
+    f.unstable_fault();
+    f.stable_fault();
+    use Event::*;
+    let stages = [
+        WaitPhase::Pbdma(0), WaitPhase::Pbdma(1), WaitPhase::Engine(0),
+        WaitPhase::Engine(0), WaitPhase::Engine(1), WaitPhase::Fault,
+        WaitPhase::Fault,
+    ];
+    for phase in stages {
+        assert_eq!(wait.poll(&mut f, one_sample()), Ok(WaitProgress::Pending(phase)));
+    }
+    assert_eq!(wait.poll(&mut f, one_sample()), Ok(WaitProgress::Complete));
+    assert_eq!(f.events.as_slice(), &[
+        Pbdma(2), Interrupt, Yield, Timeout(0x4b6), Pbdma(2), Pbdma(5),
+        Engine(0x1234), Interrupt, Yield, Timeout(0x4f7), Engine(0x1234), Engine(0x5678),
+        Counter, Get, Put, Get, ServiceFault, Yield, Timeout(0x53d),
+        Counter, Get, Put, Get, Counter, FinishFault,
+    ]);
+    let n = f.events.len();
+    assert_eq!(wait.poll(&mut f, one_sample()), Ok(WaitProgress::Complete));
+    assert_eq!(f.events.len(), n);
+}
+
+#[test]
+fn group_wait_loop_timeout_is_terminal_and_engine_recovers_once() {
+    for engine in [false, true] {
+        let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
+        let mut f = WaitFixture::default();
+        if engine {
+            f.pbdma.push_back(0);
+            f.engine.extend([BUSY, BUSY]);
+        } else {
+            f.pbdma.extend([BUSY, BUSY]);
+        }
+        f.timeouts.push_back(NvStatus(0x65));
+        let phase = if engine { WaitPhase::Engine(0) } else { WaitPhase::Pbdma(0) };
+        let expected = Err(WaitError::TimedOut(phase));
+        assert_eq!(wait.poll(&mut f, NonZeroU32::new(8).unwrap()), expected);
+        use Event::*;
+        if engine {
+            assert_eq!(f.events.as_slice(), &[Pbdma(2), Engine(0x1234), Interrupt,
+                Yield, Timeout(0x4f7), Engine(0x1234), Recover(0x1234)]);
+        } else {
+            assert_eq!(f.events.as_slice(), &[Pbdma(2), Interrupt, Yield, Timeout(0x4b6), Pbdma(2)]);
+        }
+        let n = f.events.len();
+        assert_eq!(wait.poll(&mut f, one_sample()), expected);
+        assert_eq!(f.events.len(), n);
+    }
+}
+
+#[test]
+fn group_wait_loop_fault_timeout_does_not_resample() {
+    let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
+    let mut f = WaitFixture::default();
+    f.pbdma.push_back(0);
+    f.engine.push_back(0);
+    f.unstable_fault();
+    f.timeouts.push_back(NvStatus(0x65));
+    assert_eq!(wait.poll(&mut f, NonZeroU32::new(8).unwrap()),
+        Err(WaitError::TimedOut(WaitPhase::Fault)));
+    use Event::*;
+    assert_eq!(f.events.as_slice(), &[Pbdma(2), Engine(0x1234),
+        Counter, Get, Put, Get, ServiceFault, Yield, Timeout(0x53d)]);
+}
+
+#[test]
+fn group_wait_loop_failure_and_invalid_sample_fail_closed() {
+    for fail in [Event::Pbdma(2), Event::Engine(0x1234), Event::Interrupt,
+        Event::Yield, Event::Timeout(0x4b6), Event::Recover(0x1234),
+        Event::Counter, Event::Get, Event::Put, Event::ServiceFault, Event::FinishFault] {
+        let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
+        let mut f = WaitFixture::default();
+        f.pbdma.extend([BUSY, 0]);
+        f.engine.extend(if fail == Event::Recover(0x1234) { [BUSY, BUSY] } else { [BUSY, 0] });
+        f.timeouts.extend([NvStatus::OK,
+            if fail == Event::Recover(0x1234) { NvStatus(0x65) } else { NvStatus::OK },
+            NvStatus::OK]);
+        f.unstable_fault();
+        f.stable_fault();
+        f.fail = Some(fail);
+        let error = wait.poll(&mut f, NonZeroU32::new(16).unwrap()).unwrap_err();
+        assert!(matches!(error, WaitError::Provider { status: NvStatus(0x40), .. }));
+        assert_eq!(f.events.last(), Some(&fail));
+        let n = f.events.len();
+        assert_eq!(wait.poll(&mut f, one_sample()), Err(error));
+        assert_eq!(f.events.len(), n);
+    }
+
+    let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
+    let mut f = WaitFixture::default();
+    f.pbdma.push_back(0x2000 | 32);
+    assert!(matches!(wait.poll(&mut f, one_sample()),
+        Err(WaitError::InvalidPbdma { id: 2, .. })));
+    assert_eq!(f.events.as_slice(), &[Event::Pbdma(2)]);
+}
+
+#[test]
+fn group_wait_loop_admission_and_idle_path() {
+    for (p, e) in [(&[][..], &[1][..]), (&[1][..], &[][..]),
+        (&[1, 1][..], &[2][..]), (&[1][..], &[2, 2][..])] {
+        assert!(matches!(GroupWait::new(32, 64, p, e), Err(WaitError::UnsupportedTopology)));
+    }
+    assert!(matches!(GroupWait::new(4096, 64, &[1], &[2]), Err(WaitError::UnsupportedTopology)));
+    let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
+    let mut f = WaitFixture::default();
+    f.pbdma.push_back(0);
+    f.engine.push_back(0);
+    f.stable_fault();
+    assert_eq!(wait.poll(&mut f, NonZeroU32::new(3).unwrap()), Ok(WaitProgress::Complete));
+    use Event::*;
+    assert_eq!(f.events.as_slice(), &[Pbdma(2), Engine(0x1234), Counter, Get, Put, Get, Counter]);
+
+    let mut wait = GroupWait::new(32, 64, &[2], &[0x1234]).unwrap();
+    let mut f = WaitFixture::default();
+    f.pbdma.push_back(BUSY);
+    f.timeouts.push_back(NvStatus(0x40));
+    assert_eq!(wait.poll(&mut f, one_sample()), Err(WaitError::Provider {
+        phase: WaitPhase::Pbdma(0), status: NvStatus(0x40)
+    }));
+}
