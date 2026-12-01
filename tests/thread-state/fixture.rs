@@ -3,6 +3,10 @@
 mod thread;
 #[path = "../../src/nvidia/kernel/thread_state.rs"]
 mod thread_state;
+#[path = "../../src/nvidia/kernel/clock.rs"]
+mod clock;
+#[path = "../../src/nvidia/kernel/scheduling.rs"]
+mod scheduling;
 use nv_rs_abi::NvStatus;
 use nv_rs_core::gpu::{
     thread_timeout::{Database, Node, Services},
@@ -384,6 +388,145 @@ fn owned_current_entry_uses_published_compute_configuration_after_explicit_reset
     );
     assert_eq!(registry.timeout_database(), current);
     assert!(entry.snapshot().is_ok());
+    drop(entry);
+    drop(registry);
+    assert_eq!(unsafe { fixture_outstanding() }, 0);
+}
+
+extern "C" {
+    fn fixture_timeout_time(now: u64);
+    fn fixture_timeout_ticks() -> u32;
+    fn fixture_timeout_delays() -> u32;
+}
+#[derive(Default)]
+struct TimeoutDiagnostics {
+    expired: Vec<u64>,
+}
+impl scheduling::Diagnostics for TimeoutDiagnostics {
+    fn print_node(&mut self, _: &Node) -> Result<(), NvStatus> { panic!("print") }
+    fn configured_timeout(&mut self, ms: u64) -> Result<(), NvStatus> {
+        self.expired.push(ms);
+        Ok(())
+    }
+    fn assert_timeout(&mut self) -> Result<(), NvStatus> { panic!("assert") }
+    fn log_yield(&mut self) -> Result<(), NvStatus> { panic!("yield log") }
+}
+
+#[derive(Default)]
+struct TimeoutGpuFixture {
+    calls: usize,
+    foreign: bool,
+    unavailable: bool,
+    journal: Vec<u32>,
+}
+impl scheduling::TimeoutGpu for TimeoutGpuFixture {
+    fn state(&mut self, gpu: nv_rs_core::gpu::timeout::GpuId)
+        -> Result<nv_rs_core::gpu::timeout::GpuState, NvStatus>
+    {
+        assert_eq!(gpu.0, 7);
+        self.calls += 1;
+        if self.unavailable { return Err(NvStatus(0x55)); }
+        Ok(nv_rs_core::gpu::timeout::GpuState {
+            attached_915: true, reset_917: false, reset_918: 0,
+            reset_926: false, emulation_90e: false, timer_present: true,
+        })
+    }
+    fn thread_gpu(&mut self, gpu: nv_rs_core::gpu::timeout::GpuId)
+        -> Result<nv_rs_core::gpu::thread_timeout::Gpu, NvStatus>
+    {
+        assert_eq!(gpu.0, 7);
+        Ok(nv_rs_core::gpu::thread_timeout::Gpu {
+            id: if self.foreign { nv_rs_core::gpu::timeout::GpuId(8) } else { gpu },
+            instance: 0, attached_915: true, reset_918: 0,
+        })
+    }
+    fn journal(&mut self, gpu: nv_rs_core::gpu::timeout::GpuId, line: u32) -> Result<(), NvStatus> {
+        assert_eq!(gpu.0, 7);
+        self.journal.push(line);
+        Ok(())
+    }
+}
+fn timeout_session() -> nv_rs_core::gpu::timeout::Session {
+    use nv_rs_core::gpu::timeout::*;
+    Session::new(Data { default_us: 1, default_flags: OS_TIMER, gpu: Some(GpuId(7)) },
+        NonZeroU32::new(1).unwrap())
+}
+
+#[test]
+fn group_wait_thread_timeout_uses_existing_entry_not_local_deadline() {
+    use nv_rs_core::gpu::timeout::{self, GpuId};
+    context(0x9876, 2, 0, 0);
+    unsafe { fixture_timeout_time(1000) };
+    let registry = Registry::new(database(OS_TIMER), NonZeroU32::new(4).unwrap()).unwrap();
+    let mut services = scheduling::ThreadServices::new(TimeoutDiagnostics::default());
+    let mut entry = unsafe { registry.enter(0, 0, &mut services).unwrap().unwrap() };
+    let before = entry.timeout_snapshot();
+    let mut gpu = TimeoutGpuFixture::default();
+    let mut session = timeout_session();
+    let mut io = scheduling::ThreadTimeoutIo::new(&mut entry, &mut services, GpuId(7), &mut gpu).unwrap();
+    session.begin(&mut io).unwrap();
+    unsafe { fixture_timeout_time(5_000_000) };
+    assert_eq!(session.check(&mut io, 0x4b6), Ok(NvStatus::OK));
+    assert_eq!(session.check(&mut io, 0x4f7), Ok(NvStatus::OK));
+    unsafe { fixture_timeout_time(13_001_000) };
+    assert_eq!(session.check(&mut io, 0x53d), Ok(timeout::EXPIRED));
+    drop(io);
+    assert_eq!(entry.timeout_snapshot(), before);
+    assert_eq!(services.diagnostics.expired, [17]);
+    assert_eq!(gpu.journal, [0x53d]);
+    drop(entry);
+    drop(registry);
+    assert_eq!(unsafe { fixture_outstanding() }, 0);
+}
+
+#[test]
+fn group_wait_thread_timeout_rejects_foreign_task_and_gpu_state_errors() {
+    use nv_rs_core::gpu::timeout::{GpuId, Io};
+    context(0x9876, 2, 0, 0);
+    unsafe { fixture_timeout_time(1000) };
+    let registry = Registry::new(database(OS_TIMER), NonZeroU32::new(4).unwrap()).unwrap();
+    let mut services = scheduling::ThreadServices::new(TimeoutDiagnostics::default());
+    let mut entry = unsafe { registry.enter(0, 0, &mut services).unwrap().unwrap() };
+    let mut gpu = TimeoutGpuFixture { foreign: true, unavailable: true, ..Default::default() };
+    let mut io = scheduling::ThreadTimeoutIo::new(&mut entry, &mut services, GpuId(7), &mut gpu).unwrap();
+    assert_eq!(io.gpu_state(GpuId(8)).err(), Some(NvStatus(0x40)));
+    assert_eq!(io.gpu_state(GpuId(7)).err(), Some(NvStatus(0x55)));
+    assert_eq!(io.thread_timeout(Some(GpuId(7))), Err(NvStatus(0x40)));
+    assert_eq!(io.timer_candidates(GpuId(7)).err(), Some(NvStatus::NOT_SUPPORTED));
+    context(99, 2, 0, 0);
+    assert_eq!(io.monotonic_ns(), Err(NvStatus(0x40)));
+    assert_eq!(io.explicit_yield(), Err(NvStatus(0x40)));
+    assert_eq!(io.thread_timeout(Some(GpuId(7))), Err(NvStatus(0x40)));
+    context(0x9876, 2, 0, 0);
+    drop(io);
+    assert_eq!(gpu.calls, 1);
+    assert!(gpu.journal.is_empty());
+    drop(entry);
+    drop(registry);
+    assert_eq!(unsafe { fixture_outstanding() }, 0);
+}
+
+#[test]
+fn group_wait_thread_timeout_executes_existing_linux_scheduling_routes() {
+    use nv_rs_core::gpu::timeout::{self, GpuId};
+    context(0x9876, 2, 0, 0);
+    unsafe { fixture_timeout_time(1000) };
+    let registry = Registry::new(database(OS_TIMER), NonZeroU32::new(4).unwrap()).unwrap();
+    let mut services = scheduling::ThreadServices::new(TimeoutDiagnostics::default());
+    let mut entry = unsafe { registry.enter(0, 0, &mut services).unwrap().unwrap() };
+    let mut gpu = TimeoutGpuFixture::default();
+    let mut session = timeout_session();
+    let mut io = scheduling::ThreadTimeoutIo::new(&mut entry, &mut services, GpuId(7), &mut gpu).unwrap();
+    let before = unsafe { fixture_timeout_ticks() };
+    io.explicit_yield().unwrap();
+    assert_eq!(unsafe { fixture_timeout_ticks() }, before + 1);
+    let before = unsafe { fixture_timeout_delays() };
+    session.begin_with(&mut io, 200, timeout::OS_DELAY | timeout::BYPASS_THREAD_STATE | timeout::BYPASS_CPU_YIELD).unwrap();
+    assert_eq!(session.check(&mut io, 0x4b6), Ok(NvStatus::OK));
+    assert_eq!(session.check(&mut io, 0x4f7), Ok(timeout::EXPIRED));
+    assert_eq!(unsafe { fixture_timeout_delays() }, before + 200);
+    drop(io);
+    assert_eq!(gpu.journal, [0x4f7]);
     drop(entry);
     drop(registry);
     assert_eq!(unsafe { fixture_outstanding() }, 0);

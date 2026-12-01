@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C045 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C046 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C045: [checkpoint](checkpoints/C045.md), [bound group wait](UVM-01-BOUND-GROUP-WAIT.md). C044 3/3 PASS. Scoped binding of actual published topology, prestarted timeout Session and Ring, one platform borrow, explicit unresolved service callbacks, mandatory Ring deferred gate. Three new composed tests pending. No live provider or GPU action.
+C046: [checkpoint](checkpoints/C046.md), [thread timeout adapter](UVM-01-THREAD-TIMEOUT.md). Actual C045 3/3 PASS. Actual existing Entry/ThreadServices bound to selected OS timeout Io; mandatory live GPU state and journal provider, GPU timer unsupported. Three new host tests pending. No live integration or hardware action.
+
+C045: [checkpoint](checkpoints/C045.md), [bound group wait](UVM-01-BOUND-GROUP-WAIT.md). C044 3/3 PASS. Scoped binding of actual published topology, prestarted timeout Session and Ring, one platform borrow, explicit unresolved service callbacks, mandatory Ring deferred gate. Three composed tests accepted C046. No live provider or GPU action.
 
 C044: [checkpoint](checkpoints/C044.md), [group topology](UVM-01-GROUP-TOPOLOGY.md). Actual C043 6+12 PASS. Selected topology from existing published cache with owner, capacity, row/tag validation and read-only status methods. Three new tests accepted C045, no live provider or GPU action.
 

@@ -10,4 +10,4 @@ cc -std=c11 -Wall -Wextra -Werror -pthread -c tests/thread-state/ffi.c -o target
   --extern nv_rs_abi=target/thread-state/libnv_rs_abi.rlib \
   -L dependency=target/thread-state -C link-arg=target/thread-state/ffi.o -C link-arg=-pthread \
   -o target/thread-state/fixture
-target/thread-state/fixture --test-threads=1
+target/thread-state/fixture --test-threads=1 "$@"

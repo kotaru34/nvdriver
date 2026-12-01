@@ -93,3 +93,112 @@ impl<D: Diagnostics> thread_timeout::Services for ThreadServices<D> {
         self.diagnostics.log_yield()
     }
 }
+
+use nv_rs_core::gpu::timeout::{self, GpuId, GpuState, TimerCandidates};
+use crate::thread_state::Entry;
+
+/// Live GPU state and timeout diagnostics must come from the retained GPU
+/// owner, under its operation/removal serialization. No default flags.
+pub trait TimeoutGpu {
+    fn state(&mut self, gpu: GpuId) -> Result<GpuState, NvStatus>;
+    fn thread_gpu(&mut self, gpu: GpuId) -> Result<thread_timeout::Gpu, NvStatus>;
+    fn journal(&mut self, gpu: GpuId, source_line: u32) -> Result<(), NvStatus>;
+}
+
+/// Selected ordinary process-context OS timeout adapter. Borrows the actual
+/// existing RM thread entry, Linux scheduling services and GPU state provider.
+/// No node creation, reset, deadline substitution, or GPU timer emulation.
+/// Caller retains GPU generation, power and locks throughout; GPU numeric
+/// identity is an additional check, not a physical lease.
+pub struct ThreadTimeoutIo<'a, 'r, D: Diagnostics, G: TimeoutGpu> {
+    entry: &'a mut Entry<'r>,
+    services: &'a mut ThreadServices<D>,
+    gpu: GpuId,
+    provider: &'a mut G,
+}
+
+impl<'a, 'r, D: Diagnostics, G: TimeoutGpu> ThreadTimeoutIo<'a, 'r, D, G> {
+    pub fn new(
+        entry: &'a mut Entry<'r>,
+        services: &'a mut ThreadServices<D>,
+        gpu: GpuId,
+        provider: &'a mut G,
+    ) -> Result<Self, NvStatus> {
+        entry.snapshot()?;
+        Ok(Self { entry, services, gpu, provider })
+    }
+
+    fn current(&self) -> Result<(), NvStatus> {
+        self.entry.snapshot().map(|_| ())
+    }
+
+    fn check_gpu(&self, gpu: Option<GpuId>) -> Result<(), NvStatus> {
+        self.current()?;
+        if gpu != Some(self.gpu) {
+            return Err(timeout::INVALID_STATE);
+        }
+        Ok(())
+    }
+
+    /// The original explicit wait-loop yield is distinct from the optional
+    /// timeoutCheck thread-state yield. Context rejection is not success.
+    pub fn explicit_yield(&mut self) -> Result<(), NvStatus> {
+        self.current()?;
+        let status = self.services.scheduler.schedule_cpu()?;
+        if status != NvStatus::OK {
+            return Err(status);
+        }
+        Ok(())
+    }
+}
+
+impl<D: Diagnostics, G: TimeoutGpu> timeout::Io for ThreadTimeoutIo<'_, '_, D, G> {
+    fn monotonic_ns(&mut self) -> Result<u64, NvStatus> {
+        self.current()?;
+        Ok(self.services.clock.monotonic_ns())
+    }
+    fn tick_resolution_ns(&mut self) -> Result<u64, NvStatus> {
+        self.current()?;
+        Ok(self.services.clock.tick_resolution_ns())
+    }
+    fn gpu_state(&mut self, gpu: GpuId) -> Result<GpuState, NvStatus> {
+        self.check_gpu(Some(gpu))?;
+        self.provider.state(gpu)
+    }
+    fn timer_candidates(&mut self, _: GpuId) -> Result<TimerCandidates, NvStatus> {
+        Err(NvStatus::NOT_SUPPORTED)
+    }
+    fn gpu_time_ns(&mut self, _: GpuId) -> Result<u64, NvStatus> {
+        Err(NvStatus::NOT_SUPPORTED)
+    }
+    fn gpu_delay_ns(&mut self, _: GpuId, _: u64) -> Result<(), NvStatus> {
+        Err(NvStatus::NOT_SUPPORTED)
+    }
+    fn os_delay_us(&mut self, duration: u32) -> Result<(), NvStatus> {
+        self.current()?;
+        let status = self.services.scheduler.delay_us(duration)?;
+        if status != NvStatus::OK {
+            return Err(status);
+        }
+        Ok(())
+    }
+    fn yield_cpu(&mut self, gpu: Option<GpuId>, bypass_journal: bool) -> Result<(), NvStatus> {
+        self.check_gpu(gpu)?;
+        self.entry.yield_cpu(self.services, bypass_journal)
+    }
+    fn thread_timeout(&mut self, gpu: Option<GpuId>) -> Result<NvStatus, NvStatus> {
+        self.check_gpu(gpu)?;
+        let state = self.provider.thread_gpu(self.gpu)?;
+        if state.id != self.gpu || state.instance >= 32 {
+            return Err(timeout::INVALID_STATE);
+        }
+        self.entry.check_timeout(self.services, Some(state), None)
+    }
+    fn journal_timeout(&mut self, gpu: Option<GpuId>, source_line: u32) -> Result<(), NvStatus> {
+        self.check_gpu(gpu)?;
+        self.provider.journal(self.gpu, source_line)
+    }
+    fn log_gpu_deadline(&mut self, _: u64, _: u64) -> Result<(), NvStatus> {
+        Err(NvStatus::NOT_SUPPORTED)
+    }
+}
