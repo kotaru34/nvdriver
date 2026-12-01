@@ -1,0 +1,29 @@
+{
+  "accepted_checkpoint": "C071",
+  "tested_commit": "2e8c293e4c57c924acf1e025b6f216ad28580505",
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "spine_sha256": "1bb08d8530410faed1732070f78673c8cad80eed3765cd5e821ecdb3578d51d6",
+  "archive": {
+    "bytes": 6561,
+    "sha256": "4616fbc9786a00cd9e2cdf11870f9bbd8f665689f3e0e4b892083ff1fc36b60e",
+    "members": 26,
+    "verified_listings": 25,
+    "instruction_addresses": 148,
+    "symbol_bytes": 805,
+    "declared_classes": 75,
+    "registration_candidate": 25,
+    "absent_in_declared_metadata": 50,
+    "unresolved_metadata": 0,
+    "registration_targets": 25
+  },
+  "dispatch": {
+    "root_vtable": 23,
+    "root_object_slot": 2
+  },
+  "cumulative": {
+    "original_cases": 7646,
+    "core": 56,
+    "host": 18
+  },
+  "scope": "C071 static collection PASS, no new binary execution cases counted"
+}

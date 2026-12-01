@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C071 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C072 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C071: [checkpoint](checkpoints/C071.md), [registration census and lower contracts](UVM-01-INTR-REGISTRATION-CENSUS.md). C070 three core tests and 1404 original cases PASS; eight private listings verified. Cumulative7646 original,56 core,18 host. 25/75 declared IntrService candidate classes, zero unresolved metadata; combined body limit exceeded. New separate bounded registration-only collector, not yet run; no new runtime code or GPU action. Next resolve actual registration thunks and callback writes.
+C072: [checkpoint](checkpoints/C072.md), [registration dispatch](UVM-01-INTR-REGISTRATION-DISPATCH.md). C071 collection PASS 25/25 listings, 148 instructions: 23 primary vtable dispatches, two object slots (DPAUX report candidate, GPIO unknown). Cumulative7646 original,56 core,18 host unchanged. New original thunk oracle150 and exact target collection pending; restored executable bit. No runtime/GPU action.
+
+C071: [checkpoint](checkpoints/C071.md), [registration census and lower contracts](UVM-01-INTR-REGISTRATION-CENSUS.md). C070 three core tests and 1404 original cases PASS; eight private listings verified. Cumulative7646 original,56 core,18 host. 25/75 declared IntrService candidate classes, zero unresolved metadata; combined body limit exceeded. Separate bounded registration-only collector PASS C072; no new runtime code or GPU action. Next resolve actual registration thunks and callback writes.
 
 C070: [checkpoint](checkpoints/C070.md), [common pending and service metadata](UVM-01-INTR-PENDING-AND-SERVICES.md). C069 three Rust tests and 220 original cases PASS; nine private listings verified. Cumulative6242 original,53 core,18 host. Actual class casts and selected constructor properties corroborated by upstream report. New common/hub/enable lower core, three targeted tests and 1404 original cases accepted C071; actual metadata-backed cast survey and eight lower bodies accepted C071. No live graph or GPU action.
 
