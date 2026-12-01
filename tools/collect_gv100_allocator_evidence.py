@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Collect only the next three allocator helper listings from the pinned original ELF."""
+"""Collect bounded allocator helper listings from the pinned original ELF."""
 import argparse
 import hashlib
 import io
@@ -12,6 +12,11 @@ import tarfile
 
 DIGEST = '5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b'
 TARGETS = ((None, 0xae3a0), ('_nv046774rm', 0xb0b50), ('_nv043272rm', None))
+PROFILES = {
+    'alloc-params': TARGETS,
+    'bookkeeping': ((None, 0xae340), ('_nv043260rm', None), ('_nv043255rm', None),
+                    ('_nv043273rm', None), ('_nv015317rm', None)),
+}
 
 
 def digest(path):
@@ -72,15 +77,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--object', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--profile', choices=tuple(PROFILES), default='alloc-params')
     a = p.parse_args()
     obj = a.object.resolve(strict=True)
     if digest(obj) != DIGEST:
         p.error('original object SHA256 mismatch')
     try:
-        output, records = collect(obj)
+        output, records = collect(obj, PROFILES[a.profile])
         if digest(obj) != DIGEST:
             raise ValueError('original object changed during collection')
-        manifest = {'original_sha256': DIGEST, 'functions': records,
+        manifest = {'original_sha256': DIGEST, 'profile': a.profile, 'functions': records,
                     'scope': 'Private static listings only; no native execution or GPU access'}
         output['manifest.json'] = (json.dumps(manifest, indent=2) + '\n').encode()
         # Exclusive create, private mode even with a permissive caller umask.

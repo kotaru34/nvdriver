@@ -17,3 +17,5 @@ Calls _nv043255rm to locate an element; absent returns. Present calls _nv043273r
 
 ## Next oracle
 tools/check_gv100_uvm_alloc_params_binary.py checks original lower wrappers with explicit mocked RM Alloc/Free, descriptor allocation/disposal, lock and tracking calls, diagnostics. 448 physical cases (2 placements × 7 sizes × 16 flags × 2 statuses), 56 virtual (7 sizes × 2 alignments × 4 outcomes). Full 128 input bytes, actual handles/class, output publication, ordered calls and injected failures asserted. Synthetic inputs are wrapper branch tests, not valid real allocations of huge page sizes. No real allocator, no real container operation or lock implementation, no GPU. Syntax/CLI checked locally; actual original instruction execution pending. C028 oracle already passed; do not rerun it. 
+
+**C031 actual result:** operator ran the lower wrapper oracle successfully, 448 physical + 56 virtual = 504/504 PASS, exact pinned original digest. Combined C029/C031 wrapper scenarios 960/960; RM/descriptor/lock fixtures remain, no actual backing ownership proof. See [C031](checkpoints/C031.md).
