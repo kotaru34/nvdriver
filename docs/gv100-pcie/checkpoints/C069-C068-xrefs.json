@@ -1,0 +1,179 @@
+{
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-intr-selected",
+  "mandatory_targets": [
+    "_nv037770rm",
+    "_nv030645rm",
+    "_nv037553rm",
+    "_nv037700rm",
+    "_nv037698rm",
+    "_nv037683rm",
+    "_nv037761rm",
+    "_nv037744rm",
+    "_nv037760rm",
+    "_nv037753rm",
+    "_nv037726rm",
+    "_nv037723rm"
+  ],
+  "anchors": {
+    "_nv005896rm": "0xc47f10",
+    "_nv037777rm": "0x79a790",
+    "_nv037522rm": "0x79a5e0"
+  },
+  "sites": [
+    {
+      "anchor": "_nv005896rm",
+      "section": ".text",
+      "site": "0xc4ae96",
+      "relocation_type": 2,
+      "symbol": "",
+      "symbol_offset": "0x0",
+      "addend": 12877580,
+      "candidate_pc_biases": [
+        4
+      ],
+      "classification": "direct_branch_candidate",
+      "enclosing": {
+        "symbol": "_nv006534rm",
+        "offset": "0xc4ad90",
+        "size": 726
+      }
+    },
+    {
+      "anchor": "_nv037522rm",
+      "section": ".rodata",
+      "site": "0x4dbea58",
+      "relocation_type": 1,
+      "symbol": "_nv037522rm",
+      "symbol_offset": "0x79a5e0",
+      "addend": 0,
+      "candidate_pc_biases": [
+        0
+      ],
+      "classification": "data_reference_candidate",
+      "enclosing": null
+    },
+    {
+      "anchor": "_nv037777rm",
+      "section": ".rodata",
+      "site": "0x4dbea60",
+      "relocation_type": 1,
+      "symbol": "_nv037777rm",
+      "symbol_offset": "0x79a790",
+      "addend": 0,
+      "candidate_pc_biases": [
+        0
+      ],
+      "classification": "data_reference_candidate",
+      "enclosing": null
+    }
+  ],
+  "body_selection": "address and direct candidates",
+  "functions": [
+    {
+      "symbol": "_nv030645rm",
+      "section": ".text",
+      "offset": "0x5d5d00",
+      "size": 86,
+      "lines": 36,
+      "sha256": "99f3435bb2fce8a0f637cb7240bd3c51000ecffb64dab6afc3cd5f24905db8dc"
+    },
+    {
+      "symbol": "_nv037770rm",
+      "section": ".text",
+      "offset": "0x79de70",
+      "size": 41,
+      "lines": 19,
+      "sha256": "cb0f8d18410022931d44240bd594800bd26ee7c4e0207a59bb6bd49335e1b345"
+    },
+    {
+      "symbol": "_nv037753rm",
+      "section": ".text",
+      "offset": "0x7a08e0",
+      "size": 131,
+      "lines": 42,
+      "sha256": "3e8c336510ecca040dbdbb1235dd59b5a4c927d53868a29396bc92a981c0f3a7"
+    },
+    {
+      "symbol": "_nv037760rm",
+      "section": ".text",
+      "offset": "0x7a0970",
+      "size": 135,
+      "lines": 49,
+      "sha256": "bd88a0095948c22da0e54fd3945e71979221d7ff5eeab77d0a1d98390443062a"
+    },
+    {
+      "symbol": "_nv037553rm",
+      "section": ".text",
+      "offset": "0x7a0ac0",
+      "size": 216,
+      "lines": 75,
+      "sha256": "5d0456cb05740fbb65cd5650ea1ee8ac7e5bca1552baaa8b8c29350fc5514686"
+    },
+    {
+      "symbol": "_nv037698rm",
+      "section": ".text",
+      "offset": "0xc47c40",
+      "size": 10,
+      "lines": 10,
+      "sha256": "b65e67b99ec67e2dedf9aaa05a86bd2a57a693f59a610e2c283018152449a49e"
+    },
+    {
+      "symbol": "_nv037744rm",
+      "section": ".text",
+      "offset": "0xc47c90",
+      "size": 5,
+      "lines": 9,
+      "sha256": "a0d0f849880f6dc6109cb5c0a8d2fc0b2434c438356af2b09be425d51ebd2970"
+    },
+    {
+      "symbol": "_nv037726rm",
+      "section": ".text",
+      "offset": "0xc47cc0",
+      "size": 5,
+      "lines": 9,
+      "sha256": "13f28c1dfd86d3231fd1dfae02e29bb8d946ce62da288da8cfd973996c76f6d4"
+    },
+    {
+      "symbol": "_nv037700rm",
+      "section": ".text",
+      "offset": "0xc47cf0",
+      "size": 7,
+      "lines": 10,
+      "sha256": "7c709414f35203201d3f2bda026979ef31bc2cd77132673764492ea86a43874b"
+    },
+    {
+      "symbol": "_nv037761rm",
+      "section": ".text",
+      "offset": "0xc4a9f0",
+      "size": 10,
+      "lines": 10,
+      "sha256": "f2ad0212e1b8b70722bf0be4a3b16636fa2e5a84a9eb6b03d188daf09f64a859"
+    },
+    {
+      "symbol": "_nv037723rm",
+      "section": ".text",
+      "offset": "0xc4aa10",
+      "size": 5,
+      "lines": 9,
+      "sha256": "ca4919bf450b8b423447d59b57fa011893f0b7d1d3c2e460ff658f7779942363"
+    },
+    {
+      "symbol": "_nv037683rm",
+      "section": ".text",
+      "offset": "0xc4aae0",
+      "size": 7,
+      "lines": 10,
+      "sha256": "d9ca782183499a332646ec928bfdf6d85e35c424c259586d535d612c8381e180"
+    },
+    {
+      "symbol": "_nv006534rm",
+      "section": ".text",
+      "offset": "0xc4ad90",
+      "size": 726,
+      "lines": 178,
+      "sha256": "dab0c06341c3c09327f7a144eb7bb6d75a806acde29468424bd1cfc60e25f9cd"
+    }
+  ],
+  "scope": "Private static relocation candidates and bounded enclosing listings; no verified HAL binding, native execution or GPU access"
+}

@@ -93,8 +93,10 @@ pub trait PreInitServices: Diagnostics {
     fn build_table_310(&mut self, flags: u32) -> Result<ExecutedStatus, NvStatus>;
     /// _nv052701rm(allocation); the original also passes zero.
     fn free(&mut self, allocation: u64) -> Result<(), NvStatus>;
-    /// _nv030645rm(GPU, cursor, 0x2271cc): the slot of the next GPU child
-    /// that is an interrupt service.
+    /// _nv030645rm(GPU, cursor, 0x2271cc) returns the adjusted interface,
+    /// not the slot. This existing u32 is a provider-owned interface
+    /// token, not a raw pointer or proof of a class cast. A live provider
+    /// must retain the actual interface and resolve that token exactly.
     fn next_intr_service(&mut self, cursor: &mut u32) -> Result<Option<u32>, NvStatus>;
     /// Method at +18 of the child's table, called as (GPU, child, Intr+450).
     fn register_intr_service(

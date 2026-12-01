@@ -1,0 +1,10 @@
+{
+  "archive_bytes": 5032,
+  "archive_sha256": "1c8c3729253abdf7dbd3aa807e38859050a7ff82a5b76895146b9cafe90042f5",
+  "regular_members": 14,
+  "listing_hashes_verified": 13,
+  "elf_symbol_bytes": 1384,
+  "listing_lines": 466,
+  "instruction_addresses": 375,
+  "scope": "Read without extraction; manifest matches operator summary, all listing hashes, line counts and unique increasing instruction addresses within declared ranges verified. Direct binder call relocation verified in constructor listing; two rodata stage references present in manifest, not independently read from original ELF."
+}

@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "selector_words": [
+    "0x23",
+    "0x2"
+  ],
+  "selected_profile_cases": 8,
+  "selected_slots": 91,
+  "neighbor_controls": 5,
+  "scope": "Original binder instructions and exact selected slot snapshot; no proof of runtime selector provenance, service registration or GPU access"
+}

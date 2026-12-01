@@ -33,3 +33,7 @@ Two new Rust tests: four composed order combinations (sample success/error and s
 ## Subsequent evidence (C067)
 
 C066 32 composed original cases PASS; operator tests OK interpreted as two C066 and five C064/C065 core tests PASS. New persistent Retained CPU composition root and bounded actual Intr binding candidate collector in [C067](UVM-01-INTR-GRAPH-RECOVERY.md). No live owner or HAL/GPU proof.
+
+## Subsequent selected pre-HAL evidence (C069)
+
+C068 binder oracle 13/13 PASS for 91 slots and neighbor controls. C068 actual _nv037700rm at selected Intr+388 is constant zero with no mask read/write. For confirmed selector profile 0x23/2 the default source25 exclusion is preserved and pre/post auxiliary branch is skipped. Actual live selection and initialized graph remain pending; no claim for other profiles. See [C069](UVM-01-INTR-SELECTED-LEAVES.md).

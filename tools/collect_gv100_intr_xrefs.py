@@ -29,6 +29,14 @@ SELECTED_TARGETS = (
     ('_nv037760rm', None), ('_nv037753rm', None),
     (None, 0xc47cc0), (None, 0xc4aa10),
 )
+# Follow actual Intr constructor and its selected property/cast and
+# remaining augment/thermal bodies. No repeat of C068 mandatory bodies.
+CONSTRUCTOR_ANCHORS = ('_nv006534rm',)
+CONSTRUCTOR_TARGETS = (
+    ('_nv049082rm', None), ('_nv005245rm', None), ('_nv049086rm', None),
+    ('_nv005787rm', None), (None, 0xc4a490),
+    ('_nv037552rm', None), ('_nv037568rm', None), (None, 0x7a07f0),
+)
 MAX_SITES = 512
 MAX_BODIES = 32
 MAX_CODE = 65536
@@ -149,7 +157,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--object', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--profile', choices=('group-wait-intr-xrefs', 'group-wait-intr-selected'),
+    parser.add_argument('--profile', choices=('group-wait-intr-xrefs', 'group-wait-intr-selected', 'group-wait-intr-constructor'),
                         default='group-wait-intr-xrefs')
     a = parser.parse_args()
     obj = a.object.resolve(strict=True)
@@ -158,9 +166,12 @@ def main():
     try:
         records = symbols(obj)
         selected = a.profile == 'group-wait-intr-selected'
+        constructor = a.profile == 'group-wait-intr-constructor'
+        names = CONSTRUCTOR_ANCHORS if constructor else SELECTED_ANCHORS if selected else ANCHORS
+        targets = CONSTRUCTOR_TARGETS if constructor else SELECTED_TARGETS if selected else ()
         anchors, sites, bodies, selection = references(
-            obj, records, SELECTED_ANCHORS if selected else ANCHORS, include_direct=selected)
-        mandatory = [select(records, name, offset) for name, offset in SELECTED_TARGETS] if selected else []
+            obj, records, names, include_direct=selected or constructor)
+        mandatory = [select(records, name, offset) for name, offset in targets]
         if len(set(mandatory)) != len(mandatory):
             raise ValueError('duplicate mandatory target')
         def bounded(rows):
