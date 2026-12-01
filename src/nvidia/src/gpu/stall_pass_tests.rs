@@ -184,3 +184,53 @@ fn original_irq_composed_pass_failure_retention() {
     drop(pass);assert_eq!(ledger.generation,7);assert_eq!(f.restore_calls,0);
     assert!(!f.events.iter().any(|e|matches!(e,Event::Sample)));
 }
+
+#[test]
+fn original_irq_composed_pass_retained_failure_across_scopes() {
+    for outer in [false, true] {
+        let f = Fixture { restore_failure: outer, restore_status: 0x55,
+            ..Fixture::default() };
+        let mut ledger = Ledger::new(7);
+        let mut rows = [SourceStats::default(); SOURCE_COUNT];
+        let mut retained = Retained::new(f, &mut rows);
+        {
+            let r = retained.run(&mut ledger);
+            if outer { assert_eq!(r, Err(NvStatus(0x51))); }
+            else { assert_eq!(r.unwrap().restore, Some(NvStatus(0x55))); }
+        }
+        // No Pass borrow remains. The next call still sees the same failure.
+        assert!(retained.blocked() && retained.restoration_pending());
+        assert_eq!(retained.run(&mut ledger), Err(INVALID));
+        assert_eq!(ledger.generation, 8);
+        assert_eq!(retained.retry_restore(&mut ledger).unwrap().status(), NvStatus::OK);
+        assert!(retained.blocked() && !retained.restoration_pending());
+        assert_eq!(retained.retry_restore(&mut ledger), Err(INVALID));
+        assert_eq!(retained.run(&mut ledger), Err(INVALID));
+        assert_eq!(retained.owner.restore_calls, 2);
+        assert!(!retained.owner.entered);
+        assert_eq!(retained.owner.events.iter().filter(|e| matches!(e, Event::Enter)).count(), 1);
+        assert_eq!(retained.owner.events.iter().filter(|e| matches!(e, Event::Service(_))).count(), 2);
+        assert_eq!(ledger.generation, 8);
+    }
+}
+
+#[test]
+fn original_irq_composed_pass_retained_success_and_body_failure() {
+    let mut ledger = Ledger::new(7);
+    let mut rows = [SourceStats::default(); SOURCE_COUNT];
+    let mut retained = Retained::new(Fixture::default(), &mut rows);
+    for generation in [8, 9] {
+        let report = retained.run(&mut ledger).unwrap();
+        assert_eq!(report.restore, Some(NvStatus::OK));
+        assert!(!retained.blocked() && !retained.restoration_pending());
+        assert_eq!(ledger.generation, generation);
+    }
+    // Fixture-only fault injection, inaccessible through public owner API.
+    retained.owner.service_failure = true;
+    assert_eq!(retained.run(&mut ledger), Err(NvStatus(0x51)));
+    assert!(retained.blocked() && !retained.restoration_pending());
+    assert_eq!(retained.run(&mut ledger), Err(INVALID));
+    assert_eq!(retained.retry_restore(&mut ledger), Err(INVALID));
+    assert_eq!(retained.owner.restore_calls, 3);
+    assert_eq!(ledger.generation, 10);
+}

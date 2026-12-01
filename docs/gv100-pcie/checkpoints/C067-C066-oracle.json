@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "composed_pass_cases": 32,
+  "scope": "Original direct wrapper through entry, context exchange, pending, selection, ordered traversal, source, expiry and restore; lower fixtures, no actual HAL or GPU proof"
+}
