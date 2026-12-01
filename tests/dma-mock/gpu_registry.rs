@@ -18,6 +18,12 @@ mod fifo_irq_ingress;
 #[path = "../irq-mock/fifo_ingress.rs"]
 mod fifo_ingress_tests;
 #[cfg(nv_rs_irq_owner_fixture)]
+#[path = "../../src/nvidia/kernel/fifo_irq_callbacks.rs"]
+mod fifo_irq_callbacks;
+#[cfg(nv_rs_irq_owner_fixture)]
+#[path = "../irq-mock/fifo_callbacks.rs"]
+mod fifo_callback_tests;
+#[cfg(nv_rs_irq_owner_fixture)]
 use registry as gpu_registry;
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
 use std::sync::{

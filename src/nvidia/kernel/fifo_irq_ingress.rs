@@ -205,6 +205,16 @@ impl FifoIngress {
         })
     }
 
+    pub(super) fn matches(&self, gpu: &GpuLease, key: Key) -> bool {
+        self.key == key && self.gpu.same_owner(gpu)
+    }
+
+    /// # Safety
+    /// All enable power, runtime and serialization conditions apply.
+    pub(super) unsafe fn enable_retained(&self) -> Result<(), i32> {
+        self.enable(&self.gpu, self.key)
+    }
+
     /// Bounded hardirq ingress. Sample PMC0, preserve work before masking, then
     /// verify the mask. No source acknowledgement, sleeping or worker dispatch.
     /// # Safety

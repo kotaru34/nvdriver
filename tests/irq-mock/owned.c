@@ -15,7 +15,7 @@ bool nv_rs_pci_is_removed(struct nv_rs_pci *p) { return fixture_irq_pci_removed(
 struct device *nv_rs_pci_device(struct nv_rs_pci *p)
 { (void)p; return &mock_device.dev; }
 
-int fixture_irq_register(void *pci, void **out)
+static int register_mode(void *pci, void **out, bool legacy)
 {
     struct nv_rs_irq *irq = NULL;
     int error;
@@ -24,12 +24,18 @@ int fixture_irq_register(void *pci, void **out)
     memset(handlers, 0, sizeof(handlers));
     syncs = enables = disables = 0;
     attempt_count = rejected_modes = 0;
-    fail_alloc = 0; fail_request = -1; vector_result = 2;
-    choose_mode = PCI_IRQ_MSIX; module_available = 1; sync_hook = NULL;
-    error = nv_rs_irq_register_cold_pci(pci, 1, 2, true, true, &irq);
+    fail_alloc = 0; fail_request = -1; vector_result = legacy ? 1 : 2;
+    choose_mode = legacy ? PCI_IRQ_LEGACY : PCI_IRQ_MSIX;
+    module_available = 1; sync_hook = NULL;
+    error = nv_rs_irq_register_cold_pci(pci, legacy ? 0 : 1,
+                                      legacy ? 0 : 2, !legacy, true, &irq);
     *out = irq;
     return error;
 }
+int fixture_irq_register(void *pci, void **out)
+{ return register_mode(pci, out, false); }
+int fixture_irq_register_legacy(void *pci, void **out)
+{ return register_mode(pci, out, true); }
 int fixture_irq_dispatch(bool threaded)
 {
     struct handler *h = &handlers[0];

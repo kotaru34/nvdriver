@@ -94,6 +94,10 @@ impl<C> CheckedIrq<C> {
         })
     }
 
+    pub(super) fn state(&self) -> Result<&C, i32> {
+        self.state.as_ref().map(|state| &**state).ok_or(-19)
+    }
+
     fn gpu(&self) -> Result<&GpuLease, i32> {
         self.gpu.as_ref().map(|lease| &**lease).ok_or(-19)
     }

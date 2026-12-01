@@ -11,3 +11,7 @@ FifoIngress is a concrete independent Rust state with actual retained GpuLease a
 ## Validation
 
 Two new host tests in existing C052 harness combine actual registry/GpuLease and FifoIngress with single-threaded C model of existing IRQ lock and checked MMIO. Foreign key, wrong runtime, route alias rejection/acceptance, only selected bit modified, process gate, capture coalescing, actual lock scope around service, nested entry rejection, failed mask write, ignored clear readback and transport failure after a successful clear, failure retention, checked service error, failed final pending sample and remaining pending, retirement pending, all-ones sample and successful retry. Fixture does not model real IRQ concurrency or original hardware. Target run pending; no local Rust execution. Since no live caller references this module, a successful production build can type-check the implementation without emitting its unused methods; do not treat module codegen counters alone as evidence of emitted ingress frames. Existing C052 default filter unchanged, C051 adapter unchanged. Next actual initialized route/service owner from canonical graph, stable callback allocation/CheckedIrq binding, real _nv037737rm dispatch and deferred join, runtime/reset generation. UVM/PWR/THERM gates open.
+
+## Subsequent evidence (C054)
+
+C053 both targeted tests PASS, 11 filtered, production module gate 11/11 PASS. See C054 for scope.
