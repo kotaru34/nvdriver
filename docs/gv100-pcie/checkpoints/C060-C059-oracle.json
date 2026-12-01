@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "entry_generation_cases": 2,
+  "entry_admission_cases": 112,
+  "scope": "Original entry instructions; lock/context/HAL/diagnostic fixtures, no GPU or real context proof"
+}

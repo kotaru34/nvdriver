@@ -28,6 +28,11 @@ PROFILES = {
                             ('_nv054075rm', None), ('_nv017882rm', None),
                             ('_nv017885rm', None), ('_nv037738rm', None),
                             (None, 0x799a20)),
+    # Actual slot acquisition/release, lock/context predicate, timing
+    # source, and the active branch of the fault-context getter.
+    'group-wait-context': (('_nv059515rm', None), ('_nv059518rm', None),
+                           ('_nv054098rm', None), ('_nv031390rm', None),
+                           ('_nv049674rm', None), (None, 0xb680)),
 }
 
 

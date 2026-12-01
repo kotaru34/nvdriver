@@ -25,3 +25,7 @@ Next accept actual results, resolve generation rollover, implement selected admi
 ## Correction and evidence (C059)
 
 Three core tests passed, traversal and first four generation cases completed; MAX success comparison failed. The earlier hypothesis above is WRONG: movl imm32 RIP-relative displacement is followed by the four-byte immediate, so next PC is relocation field+8, .bss+0x193dc+8=.bss+0x193e4. Both stores target same generation, original clears it before table. See [C059 entry](UVM-01-ORIGINAL-IRQ-ENTRY.md) for corrected oracle, explicit partial acceptance and new selected entry algorithm. No claim of full oracle PASS.
+
+## Subsequent evidence (C060)
+
+C059 corrected rollover cases both PASS, plus 112 admission cases and two Rust tests. All C058 scoped original cases accounted for, no repeat. See [C060](checkpoints/C060.md).
