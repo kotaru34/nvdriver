@@ -64,6 +64,139 @@ pub fn fault_buffer_idle(reader: &mut impl FaultBufferReader) -> Result<bool, Nv
     Ok(before == reader.counter()?)
 }
 
+/// Checked selection from the existing published engine cache. The borrowed
+/// view prevents rebuilding that cache while this topology is retained.
+/// This is software publication evidence, not a live GPU/channel lease.
+pub struct GroupTopology<'a> {
+    records: &'a [crate::mmu::engine_discovery::EngineRecord],
+    pbdmas: &'a [u32],
+    engines: &'a [u32],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TopologyError {
+    ForeignOwner,
+    InvalidRunlist,
+    MissingTopology,
+    InvalidTopology,
+    InsufficientCapacity { required: usize },
+}
+
+impl<'a> GroupTopology<'a> {
+    /// Selected original first-row PBDMA lookup (selector 3) and matching
+    /// hardware-only engine enumeration (selector 0x10, columns 3 and 0).
+    /// Use the post-normalization cached PBDMA IDs, not fault IDs or raw
+    /// runlist masks. The trailing SOFTWARE row is never polled.
+    /// No scratch changes on error. The owner token must be taken from the
+    /// actual channel GPU's cache, not manufactured from the supplied view.
+    pub fn from_cache(
+        cache: &'a crate::mmu::engine_cache::Published<'_>,
+        expected: crate::mmu::engine_cache::Owner,
+        runlist: u8,
+        out: &'a mut [u32],
+    ) -> Result<Self, TopologyError> {
+        use crate::mmu::engine_discovery::{self, Column, Selector};
+        if cache.owner() != expected {
+            return Err(TopologyError::ForeignOwner);
+        }
+        if runlist >= 16 {
+            return Err(TopologyError::InvalidRunlist);
+        }
+        let rows = cache.records();
+        let hardware = engine_discovery::hardware_engine_count(rows)
+            .map_err(|_| TopologyError::InvalidTopology)?;
+        let records = &rows[..hardware];
+        let pbdmas = engine_discovery::engine_pbdmas(
+            records, Selector::Column(Column::RUNLIST, u32::from(runlist)),
+        ).map_err(|_| TopologyError::MissingTopology)?;
+        if pbdmas.is_empty()
+            || pbdmas.iter().enumerate().any(|(i, id)| *id >= 16 || pbdmas[..i].contains(id))
+        {
+            return Err(TopologyError::InvalidTopology);
+        }
+        let mut count = 0;
+        let mut tags = 0u32;
+        // First pass: validate all selected records before touching scratch.
+        for (index, row) in records.iter().enumerate() {
+            let selector = Selector::Index(index as u32);
+            let row_runlist = engine_discovery::translate(records, selector, Column::RUNLIST)
+                .map_err(|_| TopologyError::InvalidTopology)?;
+            if row_runlist.value != u32::from(runlist) {
+                continue;
+            }
+            let descriptor = row.descriptor();
+            let tag = engine_discovery::translate(records, selector, Column::FIFO_TAG)
+                .map_err(|_| TopologyError::InvalidTopology)?;
+            if row_runlist.non_host_specific || tag.non_host_specific || tag.value >= 16
+                || tags & (1 << tag.value) != 0
+                || records.iter().filter(|r| r.descriptor() == descriptor).count() != 1
+            {
+                return Err(TopologyError::InvalidTopology);
+            }
+            tags |= 1 << tag.value;
+            count += 1;
+        }
+        if count == 0 {
+            return Err(TopologyError::MissingTopology);
+        }
+        if out.len() < count {
+            return Err(TopologyError::InsufficientCapacity { required: count });
+        }
+        let mut index = 0;
+        for (row_index, row) in records.iter().enumerate() {
+            // The identical indexed translation was validated in the first
+            // pass; the immutable publication cannot change between passes.
+            let row_runlist = engine_discovery::translate(
+                records, Selector::Index(row_index as u32), Column::RUNLIST,
+            ).map_err(|_| TopologyError::InvalidTopology)?;
+            if row_runlist.value == u32::from(runlist) {
+                out[index] = row.descriptor();
+                index += 1;
+            }
+        }
+        Ok(Self { records, pbdmas, engines: &out[..count] })
+    }
+
+    pub fn pbdmas(&self) -> &[u32] {
+        self.pbdmas
+    }
+
+    pub fn engines(&self) -> &[u32] {
+        self.engines
+    }
+
+    pub fn wait(&self, tsg: u32, chid: u32) -> Result<GroupWait<'_>, WaitError> {
+        GroupWait::new(tsg, chid, self.pbdmas, self.engines)
+    }
+
+    /// The caller must pass the same GPU's retained register owner, under
+    /// actual FIFO/removal serialization. No register access for foreign IDs.
+    pub fn read_pbdma_status(
+        &self, io: &mut impl crate::gpu::registers::RegisterIo, id: u32,
+    ) -> Result<u32, NvStatus> {
+        if !self.pbdmas.contains(&id) {
+            return Err(NvStatus::INVALID_ARGUMENT);
+        }
+        io.read32(0x3080 + 4 * id)
+    }
+
+    /// The selected original descriptor-to-index route is the cached FIFO tag.
+    /// The selected tag was range/uniqueness checked at construction.
+    /// No proof of hardware lifetime is supplied by the borrowed cache alone.
+    pub fn read_engine_status(
+        &self, io: &mut impl crate::gpu::registers::RegisterIo, descriptor: u32,
+    ) -> Result<u32, NvStatus> {
+        use crate::mmu::engine_discovery::{self, Column, Selector};
+        if !self.engines.contains(&descriptor) {
+            return Err(NvStatus::INVALID_ARGUMENT);
+        }
+        let tag = engine_discovery::translate(
+            self.records, Selector::Column(Column::DESCRIPTOR, descriptor), Column::FIFO_TAG,
+        )?;
+        io.read32(0x2640 + 8 * tag.value)
+    }
+}
+
 /// The selected wait operates only after confirmed command issue and with
 /// a retained, immutable topology for the same live GPU/group generation.
 /// Topology entries are resolved by the actual owner, not inferred from a

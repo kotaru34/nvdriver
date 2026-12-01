@@ -518,6 +518,110 @@ mod tests {
         assert!(matches!(cache.published(owner), Err(Error::NotPublished)));
     }
 
+
+    struct GroupWaitReadRegisters {
+        reads: Vec<u32>,
+        fail: bool,
+    }
+
+    impl RegisterIo for GroupWaitReadRegisters {
+        fn read32(&mut self, offset: u32) -> Result<u32, nv_rs_abi::NvStatus> {
+            self.reads.push(offset);
+            if self.fail {
+                Err(nv_rs_abi::NvStatus(0x55))
+            } else {
+                Ok(offset)
+            }
+        }
+        fn write32(&mut self, _: u32, _: u32) -> Result<(), nv_rs_abi::NvStatus> {
+            panic!("group wait topology reads only")
+        }
+    }
+
+    #[test]
+    fn group_wait_topology_physical_fixture_matches_cached_selection_and_tags() {
+        use crate::fifo::group_wait::GroupTopology;
+        use nv_rs_abi::NvStatus;
+        let (cfg, masks, words, _, _) = oracle::V100;
+        let topology = Topology {
+            pbdma_count: (cfg & 0xff) as u8,
+            fault_id_base: ((cfg >> 16) & 0xff) as u8,
+            runlist_masks: *masks,
+            device_words: *words,
+            skip_unknown_devices: true,
+        };
+        let mut cache = EngineCache::<22>::new(GpuId(7)).unwrap();
+        let owner = cache.owner();
+        cache.construct(owner, &topology).unwrap();
+        let view = cache.published(owner).unwrap();
+        let mut out = [u32::MAX; 4];
+        let selection = GroupTopology::from_cache(&view, owner, 0, &mut out).unwrap();
+        assert_eq!(selection.pbdmas(), &[0, 1]);
+        assert_eq!(selection.engines(), &[0xd334df00, 0x793ceb00, 0x793ceb01]);
+        assert!(selection.wait(32, 64).is_ok());
+        let mut io = GroupWaitReadRegisters { reads: Vec::new(), fail: false };
+        for &id in selection.pbdmas() {
+            assert_eq!(selection.read_pbdma_status(&mut io, id), Ok(0x3080 + 4 * id));
+        }
+        for (&descriptor, offset) in selection.engines().iter().zip([0x2640, 0x26a8, 0x26b0]) {
+            assert_eq!(selection.read_engine_status(&mut io, descriptor), Ok(offset));
+        }
+        assert_eq!(io.reads, [0x3080, 0x3084, 0x2640, 0x26a8, 0x26b0]);
+        assert_eq!(selection.read_pbdma_status(&mut io, 7), Err(NvStatus::INVALID_ARGUMENT));
+        assert_eq!(selection.read_engine_status(&mut io, 0x95a6f500), Err(NvStatus::INVALID_ARGUMENT));
+        assert_eq!(selection.read_engine_status(&mut io, 0x793ceb02), Err(NvStatus::INVALID_ARGUMENT));
+        assert_eq!(io.reads.len(), 5);
+        io.fail = true;
+        assert_eq!(selection.read_engine_status(&mut io, 0xd334df00), Err(NvStatus(0x55)));
+        assert_eq!(selection.read_pbdma_status(&mut io, 0), Err(NvStatus(0x55)));
+        assert_eq!(out[3], u32::MAX);
+
+        let selection = GroupTopology::from_cache(&view, owner, 6, &mut out).unwrap();
+        assert_eq!(selection.pbdmas(), &[7]);
+        assert_eq!(selection.engines(), &[0x793ceb02]);
+    }
+
+    #[test]
+    fn group_wait_topology_rejects_foreign_missing_and_short_storage() {
+        use crate::fifo::group_wait::{GroupTopology, TopologyError};
+        let mut cache = EngineCache::<4>::new(GpuId(7)).unwrap();
+        let other = EngineCache::<4>::new(GpuId(7)).unwrap();
+        let owner = cache.owner();
+        cache.construct(owner, &topology(oracle::VECTORS[0].0)).unwrap();
+        let view = cache.published(owner).unwrap();
+        let mut out = [0xdeadbeef; 1];
+        for (token, runlist, expected) in [
+            (other.owner(), 3, TopologyError::ForeignOwner),
+            (owner, 16, TopologyError::InvalidRunlist),
+            (owner, 15, TopologyError::MissingTopology),
+        ] {
+            assert_eq!(GroupTopology::from_cache(&view, token, runlist, &mut out).err(), Some(expected));
+            assert_eq!(out, [0xdeadbeef]);
+        }
+        assert_eq!(GroupTopology::from_cache(&view, owner, 3, &mut []).err(),
+            Some(TopologyError::InsufficientCapacity { required: 1 }));
+        let selection = GroupTopology::from_cache(&view, owner, 3, &mut out).unwrap();
+        // Copy-engine normalization selected ID 0, not both raw mask IDs.
+        assert_eq!(selection.pbdmas(), &[0]);
+        assert_eq!(selection.engines(), &[0x793ceb02]);
+    }
+
+    #[test]
+    fn group_wait_topology_duplicate_descriptor_and_tag_fail_closed() {
+        use crate::fifo::group_wait::{GroupTopology, TopologyError};
+        let mut t = topology(oracle::VECTORS[0].0);
+        let first = [t.device_words[0], t.device_words[1], t.device_words[2]];
+        t.device_words[3..6].copy_from_slice(&first);
+        let mut cache = EngineCache::<4>::new(GpuId(7)).unwrap();
+        let owner = cache.owner();
+        cache.construct(owner, &t).unwrap();
+        let view = cache.published(owner).unwrap();
+        let mut out = [0xdeadbeef; 2];
+        assert_eq!(GroupTopology::from_cache(&view, owner, 2, &mut out).err(),
+            Some(TopologyError::InvalidTopology));
+        assert_eq!(out, [0xdeadbeef; 2]);
+    }
+
     /// The original constructor's table for a physical GV100 topology, read
     /// from 0000:b3:00.0 through a read-only BAR0 mapping. The table holds
     /// devices without engine metadata, which GV100 skips.
