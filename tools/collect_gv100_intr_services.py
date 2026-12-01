@@ -118,6 +118,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--object',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--registration-only', action='store_true',
+                        help='collect exact registration targets separately; fail rather than omit any')
     args=parser.parse_args()
     if not __debug__:parser.error('assertions must be enabled')
     obj=args.object.resolve(strict=True)
@@ -135,25 +137,37 @@ def main():
         return (len(entries)<=MAX_BODIES and sum(size for _,_,size in entries)<=MAX_CODE
                 and len({name for name,_,_ in entries})==len(entries))
     if not bounded(mandatory):parser.error('mandatory lower body limit exceeded')
-    combined=sorted(set(mandatory)|registration,key=lambda x:(x[1],x[0]))
-    selection='lower and registration bodies'
+    if args.registration_only:
+        candidates=[row for row in rows if row['state']=='registration_candidate']
+        if (not candidates or any(row['state']=='unresolved_metadata' for row in rows)
+                or any(not row['register'].get('symbol') for row in candidates)):
+            parser.error('registration-only requires resolved metadata and exact registration symbols')
+        combined=sorted(registration,key=lambda x:(x[1],x[0]))
+        if not combined or not bounded(combined):
+            parser.error('registration-only body limit exceeded; partition targets explicitly')
+        selection='registration bodies only; all exact declared registration targets'
+    else:
+        combined=sorted(set(mandatory)|registration,key=lambda x:(x[1],x[0]))
+        selection='lower and registration bodies'
     if not bounded(combined):
         combined=mandatory
         selection='lower bodies only; registration body limits exceeded'
     output,listings=collect(obj,[(name,offset) for name,offset,_ in combined])
     if sum(map(len,output.values()))>MAX_LISTINGS:
+        if args.registration_only:parser.error('registration-only listing limit exceeded')
         output,listings=collect(obj,[(name,offset) for name,offset,_ in mandatory])
         if sum(map(len,output.values()))>MAX_LISTINGS:parser.error('mandatory listing limit exceeded')
         selection='lower bodies only; combined listing limit exceeded'
     if digest(obj)!=DIGEST:parser.error('original object changed during collection')
     counts={state:sum(row['state']==state for row in rows) for state in
             ('registration_candidate','absent_in_declared_metadata','unresolved_metadata')}
-    metadata={'original_sha256':DIGEST,'profile':'group-wait-intr-service-casts',
+    metadata={'original_sha256':DIGEST,'profile':('group-wait-intr-registration-bodies' if args.registration_only else 'group-wait-intr-service-casts'),
               'spine_sha256':hashlib.sha256(blob).hexdigest(),
               'declared_classes':len(rows),'counts':counts,
               'registration_targets':len(registration),'rows':rows,
-              'mandatory_targets':list(LOWER),'body_selection':selection,'functions':listings,
-              'scope':'Original cast on metadata-backed fixture roots; declared class registration candidates and bounded lower listings, no constructed GPU children, registration execution or GPU access'}
+              'mandatory_targets':([] if args.registration_only else list(LOWER)),
+              'body_selection':selection,'functions':listings,
+              'scope':'Original cast on metadata-backed fixture roots; declared class registration candidates and bounded static listings, no constructed GPU children, registration execution or GPU access'}
     output['manifest.json']=(json.dumps(metadata,indent=2)+'\n').encode()
     fd=os.open(args.output,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     try:

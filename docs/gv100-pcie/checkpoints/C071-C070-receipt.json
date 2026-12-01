@@ -1,0 +1,33 @@
+{
+  "accepted_checkpoint": "C070",
+  "tested_commit": "615cdbf744473157d11536cf24151c1d16a7db78",
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "operator_core_tests_passed": 3,
+  "oracle": {
+    "passed": true,
+    "common_pending_cases": 1280,
+    "hub_pending_cases": 48,
+    "enable_update_cases": 72,
+    "property_cases": 4,
+    "total": 1404
+  },
+  "archive": {
+    "bytes": 6772,
+    "sha256": "86e1d82d2d2a629f8d926b295b4eeb3a56b6c0543cac6ef2daef713940c198c2",
+    "spine_sha256": "1bb08d8530410faed1732070f78673c8cad80eed3765cd5e821ecdb3578d51d6",
+    "declared_classes": 75,
+    "registration_candidate": 25,
+    "absent_in_declared_metadata": 50,
+    "unresolved_metadata": 0,
+    "registration_targets": 25,
+    "verified_listing_hashes_ranges_and_line_counts": 8,
+    "instruction_addresses": 305,
+    "body_selection": "lower bodies only; registration body limits exceeded"
+  },
+  "cumulative": {
+    "original_cases": 7646,
+    "core": 56,
+    "host": 18
+  },
+  "scope": "Operator-reported tests; independently verified listing hashes, ranges and counts. No initialized graph, concurrency or GPU proof."
+}
