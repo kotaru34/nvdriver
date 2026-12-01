@@ -52,6 +52,12 @@ PROFILES = {
     'group-wait-final-leaves': (('_nv031338rm', None), ('_nv052743rm', None),
                                 ('_nv052747rm', None), ('_nv060504rm', None),
                                 ('_nv060505rm', None)),
+    # Direct source25 queue/status callback bodies; MMIO access is still
+    # fixture-controlled. No raw image or GPU access.
+    'group-wait-source25': (('_nv060500rm', None), ('_nv060502rm', None),
+                            ('_nv060503rm', None), ('_nv060499rm', None),
+                            ('_nv060501rm', None), ('_nv034325rm', None),
+                            ('_nv049781rm', None), (None, 0xe5040)),
 }
 
 

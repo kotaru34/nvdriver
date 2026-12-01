@@ -1,0 +1,10 @@
+{
+  "archive_bytes": 4387,
+  "archive_sha256": "874e56137bd558266430de274068c17a5cae2bafd9b9766d29a3dc518d890ff8",
+  "regular_members": 6,
+  "listing_hashes_verified": 5,
+  "elf_symbol_bytes": 2171,
+  "listing_lines": 531,
+  "instruction_addresses": 496,
+  "scope": "Read without extraction; manifest matches operator metadata; all listing hashes, line counts and unique increasing instruction addresses within declared ranges verified. No independent original ELF."
+}

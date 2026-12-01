@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C064 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C065 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C064: [checkpoint](checkpoints/C064.md), [direct IRQ leaves](UVM-01-ORIGINAL-IRQ-DIRECT-LEAVES.md). Operator confirms tests passed after C063/C062 requests (by continuation both groups); C063 original558/558 PASS; archive four listings verified. Direct group-mask diagnostics/source25 selection, actual thermal lock wrapper evidence. Two new core tests and 100 scoped original cases pending plus five lower targets. No live owner/hardware action.
+C065: [checkpoint](checkpoints/C065.md), [source25 queue/status](UVM-01-SOURCE25-QUEUE.md). C064 100 original cases PASS; five listings independently verified, two targeted core results not supplied. Actual group+48 mask and OS spinlock wrappers; selected 102x40 queue/status algorithms, 3 new Rust tests and 601 original cases pending, eight direct lower targets. Bounded stable backing only; no live owner/hardware action.
+
+C064: [checkpoint](checkpoints/C064.md), [direct IRQ leaves](UVM-01-ORIGINAL-IRQ-DIRECT-LEAVES.md). Operator confirms tests passed after C063/C062 requests (by continuation both groups); C063 original558/558 PASS; archive four listings verified. Direct group-mask diagnostics/source25 selection, actual thermal lock wrapper evidence. 100 scoped original cases accepted C065; five-target archive verified. Two core tests unconfirmed. No live owner/hardware action.
 
 C063: [checkpoint](checkpoints/C063.md), [group admission and IRQ auxiliary algorithms](UVM-01-ORIGINAL-IRQ-AUX.md). C062 archive ten hashes/ranges verified, 260 original and module gate11/11 already accepted; two host tests subsequently accepted by continuation C064. Safe core group/lock/thermal algorithms, 3 Rust tests and 558 original cases accepted C064; four-target archive verified. Auxiliary counter NOT a reference count or mutex. No live caller/hardware action.
 
