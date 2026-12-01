@@ -66,6 +66,8 @@ pub trait AugmentOwner {
     /// ignored by original. Unwritten output must be an outer error.
     fn timer_1b0(&mut self, timer: Self::Timer, context: Option<Self::Context>)
         -> Result<u32, NvStatus>;
+    /// Historical name retained for callers. C070 recovered the actual
+    /// GMMU-backed source0x2e pending helper in intr_pending::hub.
     fn thermal_037568(&mut self, pending: &mut Engines, context: Option<Self::Context>)
         -> Result<(), NvStatus>;
 }
@@ -96,7 +98,8 @@ pub trait ThermalUpdateOwner: Diagnostics {
     fn store_16bc(&mut self, value: u32) -> Result<(), NvStatus>;
     /// Intr+148(GPU, Intr, value, &Intr+16c0, &Intr+16c4).
     fn slot_148(&mut self, value: u32) -> Result<(), NvStatus>;
-    /// Local .text+0x7a07f0. Actual update is still required.
+    /// _nv013845rm, recovered in C070 intr_pending::update_enables.
+    /// A real owner must bind that algorithm to its actual state/accessors.
     fn update_7a07f0(&mut self, context: Option<Self::Context>) -> Result<(), NvStatus>;
     fn value_16d0(&mut self) -> Result<u32, NvStatus>;
     /// Clear both table-ready bytes after the update.

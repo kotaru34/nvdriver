@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "child_cursor_cases": 72,
+  "augment_cases": 96,
+  "thermal_mask_cases": 6,
+  "thermal_mode_cases": 12,
+  "table_reset_cases": 6,
+  "constant_leaf_cases": 28,
+  "scope": "Original selected Intr child/augment/update/constant instructions; fixture casts and lower callbacks, no initialized graph or GPU proof"
+}

@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C069 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C070 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C069: [checkpoint](checkpoints/C069.md), [selected Intr leaves](UVM-01-INTR-SELECTED-LEAVES.md). C068 binder13/13 PASS all91 slots; 13 archive listings verified. Cumulative6022 original,50 core,18 host. Actual Intr constructor _nv006534rm and selector interface casts; selected pre-HAL does not mutate mask. New child cursor/augment/thermal-update core, 3 Rust tests and 220 original cases pending; 8 mandatory lower bodies plus constructor caller xrefs. Actual initialized graph still missing, no hardware action.
+C070: [checkpoint](checkpoints/C070.md), [common pending and service metadata](UVM-01-INTR-PENDING-AND-SERVICES.md). C069 three Rust tests and 220 original cases PASS; nine private listings verified. Cumulative6242 original,53 core,18 host. Actual class casts and selected constructor properties corroborated by upstream report. New common/hub/enable lower core, three targeted tests and 1404 original cases pending; actual metadata-backed cast survey for service registration and eight lower targets. No live graph or GPU action.
+
+C069: [checkpoint](checkpoints/C069.md), [selected Intr leaves](UVM-01-INTR-SELECTED-LEAVES.md). C068 binder13/13 PASS all91 slots; 13 archive listings verified. Cumulative6022 original,50 core,18 host. Actual Intr constructor _nv006534rm and selector interface casts; selected pre-HAL does not mutate mask. New child cursor/augment/thermal-update core, 3 Rust tests and 220 original cases accepted C070; nine lower listings and constructor caller xref verified. Actual initialized graph still missing, no hardware action.
 
 C068: [checkpoint](checkpoints/C068.md), [selected Intr binder](UVM-01-INTR-SELECTED-BINDER.md). C067 four Rust tests PASS (two new), archive independently verified seven relocations in _nv005896rm. Cumulative 6009 original, 50 core, 18 host. Static selected profile0x23/0x02 matches known bindings; actual caller provenance pending. 13-case binder oracle PASS C069; all91 slots and 13 private listings verified, including actual constructor call. Existing intr_init pre-init registers handlers separately from rows; reuse actual algorithms. No production code change/hardware action.
 

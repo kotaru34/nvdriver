@@ -1,0 +1,10 @@
+{
+  "archive_bytes": 4916,
+  "archive_sha256": "dd17f50e0e30b4ad7d1c2111304400eb085f50ed17fac39b14936cdfac9beb79",
+  "regular_members": 10,
+  "listing_hashes_verified": 9,
+  "elf_symbol_bytes": 1739,
+  "listing_lines": 494,
+  "instruction_addresses": 431,
+  "scope": "Read without extraction; manifest matches operator summary, all nine listing hashes and line counts, unique increasing addresses inside symbol extents, ten regular members mode0600. Single constructor tailcall relocation verified in listing; no independent original ELF."
+}

@@ -1,0 +1,113 @@
+{
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-intr-constructor",
+  "mandatory_targets": [
+    "_nv049082rm",
+    "_nv005245rm",
+    "_nv049086rm",
+    "_nv005787rm",
+    "_nv005897rm",
+    "_nv037552rm",
+    "_nv037568rm",
+    "_nv013845rm"
+  ],
+  "anchors": {
+    "_nv006534rm": "0xc4ad90"
+  },
+  "sites": [
+    {
+      "anchor": "_nv006534rm",
+      "section": ".text",
+      "site": "0xc4b075",
+      "relocation_type": 2,
+      "symbol": "_nv006534rm",
+      "symbol_offset": "0xc4ad90",
+      "addend": -4,
+      "candidate_pc_biases": [
+        4
+      ],
+      "classification": "direct_branch_candidate",
+      "enclosing": {
+        "symbol": "_nv006155rm",
+        "offset": "0xc4b070",
+        "size": 9
+      }
+    }
+  ],
+  "body_selection": "address and direct candidates",
+  "functions": [
+    {
+      "symbol": "_nv037568rm",
+      "section": ".text",
+      "offset": "0x799d60",
+      "size": 133,
+      "lines": 47,
+      "sha256": "cba087c29080801f824ae2e0c297a5c014714d23dd1e96cf71edfb2e500285ab"
+    },
+    {
+      "symbol": "_nv037552rm",
+      "section": ".text",
+      "offset": "0x79f890",
+      "size": 311,
+      "lines": 87,
+      "sha256": "aca9983923be37c02d1e421358e60634a7af75d742bb70b41ab27bdc92087953"
+    },
+    {
+      "symbol": "_nv013845rm",
+      "section": ".text",
+      "offset": "0x7a07f0",
+      "size": 237,
+      "lines": 67,
+      "sha256": "26849fbdbf6725c95eedeec86cf04ef4d0df0c2c566fb5bc350435f2d24f2a1e"
+    },
+    {
+      "symbol": "_nv049082rm",
+      "section": ".text",
+      "offset": "0xb037c0",
+      "size": 103,
+      "lines": 44,
+      "sha256": "c0beb2cc7369971899cc8c211cf3dca74b10d2de5d8cb0e5fe7deb251ff43273"
+    },
+    {
+      "symbol": "_nv049086rm",
+      "section": ".text",
+      "offset": "0xb03830",
+      "size": 165,
+      "lines": 55,
+      "sha256": "ef2942efef4a9aa3a3c5ec5feb498da7daa15933d0c3162bd3fac1a0bd666fd3"
+    },
+    {
+      "symbol": "_nv005245rm",
+      "section": ".text",
+      "offset": "0xb039a0",
+      "size": 12,
+      "lines": 10,
+      "sha256": "28162e4e3a097f084cb0e42b22120e940133d5c3325f4a43ae3763badf6acfd4"
+    },
+    {
+      "symbol": "_nv005897rm",
+      "section": ".text",
+      "offset": "0xc4a490",
+      "size": 253,
+      "lines": 58,
+      "sha256": "83c0ebe7521dacd9da1b0fb99deb020ba6f4af2c8a22be6b6b4cbb6226eb88cb"
+    },
+    {
+      "symbol": "_nv005787rm",
+      "section": ".text",
+      "offset": "0xc4ab80",
+      "size": 516,
+      "lines": 117,
+      "sha256": "61f9d9c314bbb3b92d99f16ad039d827315167f69d62c063625c65036720974c"
+    },
+    {
+      "symbol": "_nv006155rm",
+      "section": ".text",
+      "offset": "0xc4b070",
+      "size": 9,
+      "lines": 9,
+      "sha256": "cfca00e0f44975e26751b9da4084fc0843bfa3581e9aa421e1b4af85142f691b"
+    }
+  ],
+  "scope": "Private static relocation candidates and bounded enclosing listings; no verified HAL binding, native execution or GPU access"
+}

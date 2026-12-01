@@ -89,6 +89,7 @@ pub mod inforom_spi;
 pub mod instances;
 pub mod intr_init;
 pub mod intr_selected;
+pub mod intr_pending;
 pub mod intr_table;
 pub mod kernel_mc;
 pub mod l2_cache;
