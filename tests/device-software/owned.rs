@@ -528,6 +528,63 @@ unsafe fn select_topology(pci: *mut c_void, fail_at: u32) {
     fixture_topology_config(pci, cfg, masks.as_ptr(), words.as_ptr(), fail_at);
 }
 
+/// Two distinct contracts: match the audited original count-valid fields,
+/// AND match all 100 bytes of an independent fresh Rust cache construction.
+/// Original inactive lanes can contain stale staging values (see
+/// engine-cache-binary.json); they are not a full-byte original oracle.
+/// The full-byte fresh comparison still detects stale retained Rust state,
+/// including inactive lanes, across different discovery epochs.
+fn assert_retained_records(
+    published: &nv_rs_core::mmu::engine_cache::Published<'_>,
+    cfg: u32,
+    masks: &[u32; 16],
+    words: &[u32; 64],
+    expected: &[u8],
+    source: u32,
+) {
+    use nv_rs_core::mmu::{engine_cache::EngineCache, engine_discovery::Topology};
+    let count = (cfg & 0xff) as usize;
+    assert!(count <= 16);
+    let mut topology = Topology {
+        pbdma_count: count as u8,
+        fault_id_base: ((cfg >> 16) & 0xff) as u8,
+        runlist_masks: [0; 16],
+        device_words: *words,
+        skip_unknown_devices: true,
+    };
+    topology.runlist_masks[..count].copy_from_slice(&masks[..count]);
+    // No retained allocation, Linux register adapter, or shared scratch.
+    // Reuses the existing core constructor, not a second algorithm oracle.
+    let mut fresh = EngineCache::<22>::new(published.owner().gpu()).unwrap();
+    let owner = fresh.owner();
+    fresh.construct(owner, &topology).unwrap();
+    let reference = fresh.published(owner).unwrap();
+    assert_eq!(published.software_source(), source);
+    assert_eq!(reference.software_source(), source);
+    assert_eq!(published.records().len() * 100, expected.len());
+    assert_eq!(published.records().len(), reference.records().len());
+    for (index, ((record, fresh_row), original)) in published
+        .records()
+        .iter()
+        .zip(reference.records())
+        .zip(expected.chunks_exact(100))
+        .enumerate()
+    {
+        let actual = record.to_bytes();
+        assert_eq!(actual, fresh_row.to_bytes(), "retained vs fresh row {index}");
+        let active = u32::from_le_bytes(original[80..84].try_into().unwrap()) as usize;
+        assert!(active <= 2);
+        // Same contract as physical_gv100_topology_matches_original_constructor
+        // and original_constructor_count_valid_fields_and_software_source_match.
+        assert_eq!(&actual[..64], &original[..64], "header row {index}");
+        assert_eq!(&actual[80..], &original[80..], "count/name row {index}");
+        assert_eq!(&actual[64..64 + active * 4], &original[64..64 + active * 4],
+                   "active PBDMA IDs row {index}");
+        assert_eq!(&actual[72..72 + active * 4], &original[72..72 + active * 4],
+                   "active fault IDs row {index}");
+    }
+}
+
 #[test]
 fn group_wait_retained_topology_epoch_and_scoped_between() {
     let _lock = LOCK.lock().unwrap();
@@ -552,14 +609,19 @@ fn group_wait_retained_topology_epoch_and_scoped_between() {
         assert_eq!(fixture_topology_reads(), 0);
         let first = device_software::with_bringup_topology(&la, &mut ga, ka, |guard, table| {
             let (published, count) = table.unwrap();
-            let (_, _, _, expected, software_source) = topology_vectors::V100;
+            let (cfg, masks, words, expected, software_source) = topology_vectors::V100;
             assert_eq!(count, 14);
             assert_eq!(published.owner().gpu(), ka);
-            assert_eq!(published.software_source(), software_source);
-            assert_eq!(published.records().len() * 100, expected.len());
-            for (record, bytes) in published.records().iter().zip(expected.chunks_exact(100)) {
-                assert_eq!(&record.to_bytes()[..], bytes);
-            }
+            assert_retained_records(&published, cfg, masks, words, expected, software_source);
+            // The observed C048 divergence: runlist 6 has only PBDMA 7.
+            // Rust's freshly built inactive ID/fault-ID lane is zero.
+            let ce2 = published.records().iter()
+                .find(|row| row.descriptor() == 0x793ceb02).unwrap();
+            assert_eq!(ce2.pbdmas(), &[7]);
+            assert_eq!(ce2.fault_ids(), &[39]);
+            let raw = ce2.to_bytes();
+            assert_eq!(&raw[68..72], &[0; 4]);
+            assert_eq!(&raw[76..80], &[0; 4]);
             // Real GR/PMU Between callbacks reenter the other graph fields.
             assert_eq!(device_software::with(&la, guard, |v| v.timeout_key()).unwrap(), ka);
             assert_eq!(device_software::with_bringup_topology(&la, guard, ka, |_, _| ()), Err(-16));
@@ -589,11 +651,7 @@ fn group_wait_retained_topology_epoch_and_scoped_between() {
         let second = device_software::with_bringup_topology(&la, &mut ga, ka, |_, p| {
             let (published, count) = p.unwrap();
             assert_eq!(count, 2);
-            assert_eq!(published.software_source(), software_source);
-            assert_eq!(published.records().len() * 100, expected.len());
-            for (record, bytes) in published.records().iter().zip(expected.chunks_exact(100)) {
-                assert_eq!(&record.to_bytes()[..], bytes);
-            }
+            assert_retained_records(&published, 0x200002, &masks, words, expected, software_source);
             published.owner()
         }).unwrap();
         assert_ne!(first, second);
