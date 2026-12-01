@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C065 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C066 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,7 +30,9 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C065: [checkpoint](checkpoints/C065.md), [source25 queue/status](UVM-01-SOURCE25-QUEUE.md). C064 100 original cases PASS; five listings independently verified, two targeted core results not supplied. Actual group+48 mask and OS spinlock wrappers; selected 102x40 queue/status algorithms, 3 new Rust tests and 601 original cases pending, eight direct lower targets. Bounded stable backing only; no live owner/hardware action.
+C066: [checkpoint](checkpoints/C066.md), [composed direct stall pass](UVM-01-COMPOSED-STALL-PASS.md). C065 original601/601 PASS; eight private listings verified. Source25 lower callback/work queue evidence, direct default mask excludes0x25 before pre-HAL (actual mutation unverified). Composed existing core entry/pending/traversal/source/expiry/restore with retained token and scoped blocked latch. Two new core tests and 32 composed original cases pending; no new archive. Actual controller/handler graph and runtime/deferred owner next. Five C064/C065 core test receipts unconfirmed. No live caller/hardware action.
+
+C065: [checkpoint](checkpoints/C065.md), [source25 queue/status](UVM-01-SOURCE25-QUEUE.md). C064 100 original cases PASS; five listings independently verified, two targeted core results not supplied. Actual group+48 mask and OS spinlock wrappers; selected 102x40 queue/status algorithms, 601 original cases accepted C066; eight lower listings verified; three Rust tests unconfirmed. Bounded stable backing only; no live owner/hardware action.
 
 C064: [checkpoint](checkpoints/C064.md), [direct IRQ leaves](UVM-01-ORIGINAL-IRQ-DIRECT-LEAVES.md). Operator confirms tests passed after C063/C062 requests (by continuation both groups); C063 original558/558 PASS; archive four listings verified. Direct group-mask diagnostics/source25 selection, actual thermal lock wrapper evidence. 100 scoped original cases accepted C065; five-target archive verified. Two core tests unconfirmed. No live owner/hardware action.
 

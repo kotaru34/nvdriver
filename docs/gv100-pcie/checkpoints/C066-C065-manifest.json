@@ -1,0 +1,71 @@
+{
+  "original_sha256": "5269a23ffba19a17fe16f076463e7ad4151254659441d1711bee6c6221ff6f4b",
+  "profile": "group-wait-source25",
+  "functions": [
+    {
+      "symbol": "_nv060500rm",
+      "section": ".text",
+      "offset": "0xe5be0",
+      "size": 111,
+      "lines": 44,
+      "sha256": "cb28cce31cf85bf1f39fcca0e42139364f5ac9fc6bce1cb7243219d30e54f7ed"
+    },
+    {
+      "symbol": "_nv060502rm",
+      "section": ".text",
+      "offset": "0xe5c50",
+      "size": 893,
+      "lines": 230,
+      "sha256": "632337f598847a2d751ccaaffbaa13e220437c570a1b32030a23167dc4408941"
+    },
+    {
+      "symbol": "_nv060503rm",
+      "section": ".text",
+      "offset": "0xe5fd0",
+      "size": 133,
+      "lines": 43,
+      "sha256": "4c39e94799d445911d5178aca742db1e63432566d4cc3006820fe8d7e5e6a4b0"
+    },
+    {
+      "symbol": "_nv060499rm",
+      "section": ".text",
+      "offset": "0xe6060",
+      "size": 658,
+      "lines": 170,
+      "sha256": "2c11f10c6b155e89e25aefdc7b9a81e77c09b0cacd6769e8f1ac3fc8b356d081"
+    },
+    {
+      "symbol": "_nv060501rm",
+      "section": ".text",
+      "offset": "0xe6300",
+      "size": 283,
+      "lines": 86,
+      "sha256": "1ef14a17db9ef317e42b81b41eec858b28433fec1ab77655c75ab18c4641e5cd"
+    },
+    {
+      "symbol": "_nv034325rm",
+      "section": ".text",
+      "offset": "0x5ed1e0",
+      "size": 210,
+      "lines": 70,
+      "sha256": "db95e4c937c6352cbb47c8fd6b710c8de5854a663dfc606188df22f746b0aee7"
+    },
+    {
+      "symbol": "_nv049781rm",
+      "section": ".text",
+      "offset": "0xd5fdd0",
+      "size": 307,
+      "lines": 96,
+      "sha256": "c26614b6d1eec53a8848588512f8c715ecacd6d8fa202d59389f3f1e995a4877"
+    },
+    {
+      "symbol": "_nv015919rm",
+      "section": ".text",
+      "offset": "0xe5040",
+      "size": 208,
+      "lines": 62,
+      "sha256": "1efa61cca0098b98c30db361a72a929d4e085437e09bbd6e1c0723d369a921b4"
+    }
+  ],
+  "scope": "Private static listings only; no native execution or GPU access"
+}

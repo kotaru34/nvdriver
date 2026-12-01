@@ -100,6 +100,20 @@ pub fn traverse(
     selected: &Engines,
     ledger: &mut Ledger,
 ) -> Result<u8, NvStatus> {
+    traverse_with(owner, selected, ledger, |owner, engine, admitted| {
+        owner.dispatch(engine, admitted)
+    })
+}
+
+/// Composition seam: the same ordered algorithm can directly invoke the
+/// selected source leaf with the retained timing array, rather than a
+/// provider's duplicate implementation of source dispatch.
+pub(super) fn traverse_with<O: Owner>(
+    owner: &mut O,
+    selected: &Engines,
+    ledger: &mut Ledger,
+    mut dispatch: impl FnMut(&mut O, Engine, &mut u8) -> Result<ExecutedStatus, NvStatus>,
+) -> Result<u8, NvStatus> {
     if selected.is_empty() {
         return Ok(0);
     }
@@ -130,7 +144,7 @@ pub fn traverse(
             continue;
         }
         let mut admitted = 0;
-        let status = owner.dispatch(engine, &mut admitted)?.status().0;
+        let status = dispatch(owner, engine, &mut admitted)?.status().0;
         if admitted == 0 {
             continue;
         }

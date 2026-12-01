@@ -165,6 +165,7 @@ pub mod stall_traversal;
 pub mod stall_entry;
 pub mod stall_aux;
 pub mod source25;
+pub mod stall_pass;
 pub mod sync_timeline;
 pub mod thermal_power;
 pub mod thread_timeout;
