@@ -24,6 +24,10 @@ PROFILES = {
     'group-wait-irq': (('_nv037739rm', None), ('_nv037737rm', None),
                        ('_nv013843rm', None), ('_nv013844rm', None),
                        ('_nv037731rm', None), ('_nv059477rm', None)),
+    'group-wait-irq-lower': (('_nv037630rm', None), ('_nv054076rm', None),
+                            ('_nv054075rm', None), ('_nv017882rm', None),
+                            ('_nv017885rm', None), ('_nv037738rm', None),
+                            (None, 0x799a20)),
 }
 
 

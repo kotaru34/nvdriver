@@ -23,3 +23,7 @@ Analyze returned archive privately: verify manifest/profile/digest, member count
 ## Subsequent collection receipt
 
 Exact C055 operator manifest received, six named functions, original digest matches, 2482 ELF symbol bytes. See [C055 manifest](checkpoints/C055-irq-collection-manifest.json). Archive not yet accessible; no listing verification or body analysis. Do not recollect.
+
+## Subsequent archive verification (C056)
+
+Private archive verified; actual wrapper relationship and source dispatch described in [original IRQ dispatch](UVM-01-ORIGINAL-IRQ-DISPATCH.md). New scoped instruction oracle pending. No new hardware evidence.
