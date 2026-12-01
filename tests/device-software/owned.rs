@@ -1,4 +1,8 @@
 #![allow(dead_code)]
+#[path = "../../src/nvidia/kernel/clock.rs"]
+mod clock;
+#[path = "../../src/nvidia/kernel/scheduling.rs"]
+mod scheduling;
 #[path = "../../src/nvidia/kernel/device_software.rs"]
 mod device_software;
 #[path = "../../src/nvidia/kernel/dma.rs"]
@@ -426,6 +430,89 @@ fn factory_samples_current_boot_registers_before_allocating() {
         remove(raw, pci);
         drop(lease);
         assert_eq!(counts.destroyed.load(Ordering::Acquire), 1);
+    }
+    teardown();
+}
+
+#[test]
+fn group_wait_canonical_timeout_metadata_and_retained_owner() {
+    use nv_rs_core::gpu::timeout::INVALID_STATE;
+    use scheduling::TimeoutGpu;
+    use std::cell::Cell;
+    let _lock = LOCK.lock().unwrap();
+    setup();
+    unsafe {
+        let (a, pa, ca) = make();
+        let (b, pb, cb) = make();
+        let la = gpu::GpuLease::acquire_pinned(a).unwrap();
+        let lb = gpu::GpuLease::acquire_pinned(b).unwrap();
+        let mut ga = la.lock_register_io().unwrap();
+        let mut gb = lb.lock_register_io().unwrap();
+        device_software::prepare(&la, &mut ga).unwrap();
+        device_software::prepare(&lb, &mut gb).unwrap();
+        let foreign = device_software::with(&lb, &mut gb, |v| v.timeout_key()).unwrap();
+        let registry = thread_state::Registry::new(
+            Database {
+                setup_flags: 0x87,
+                timeout_flags: 8,
+                compute_ms: 0,
+                non_compute_ms: 0,
+                compute_gpu_mask: 0,
+            },
+            NonZeroU32::new(4).unwrap(),
+        ).unwrap();
+        let mut entry = registry.enter(0, 0, &mut Clock(10)).unwrap().unwrap();
+        let mut product = hypervisor::BuildProduct::current().unwrap();
+        let journal = Cell::new(None);
+        let journal_error = NvStatus::NOT_SUPPORTED;
+        device_software::with(&la, &mut ga, |mut v| {
+            assert!(matches!(
+                v.timeout_gpu_provider(|_, _| panic!("unconfigured journal")),
+                Err(INVALID_STATE)
+            ));
+            v.initialize_timeout(&mut entry, &mut product, &mut Clock(100)).unwrap();
+            let id = v.timeout_key();
+            assert_ne!(id, foreign);
+            let expected = v.parent.timeout_gpu_state().unwrap();
+            let instance = v.parent.timeout_fields().unwrap().instance;
+            let mut provider = v.timeout_gpu_provider(|gpu, line| {
+                journal.set(Some((gpu, line)));
+                Err(journal_error)
+            }).unwrap();
+            let state = provider.state(id).unwrap();
+            assert_eq!(
+                (state.attached_915, state.reset_917, state.reset_918,
+                 state.reset_926, state.emulation_90e, state.timer_present),
+                (expected.attached_915, expected.reset_917, expected.reset_918,
+                 expected.reset_926, expected.emulation_90e, expected.timer_present)
+            );
+            let thread = provider.thread_gpu(id).unwrap();
+            assert_eq!((thread.id, thread.instance, thread.attached_915, thread.reset_918),
+                       (id, instance, expected.attached_915, expected.reset_918 as u8));
+            assert!(matches!(provider.state(foreign), Err(INVALID_STATE)));
+            assert!(matches!(provider.thread_gpu(foreign), Err(INVALID_STATE)));
+            assert_eq!(provider.journal(foreign, 7), Err(INVALID_STATE));
+            assert_eq!(journal.get(), None);
+            assert_eq!(provider.journal(id, 0x4b6), Err(journal_error));
+            assert_eq!(journal.get(), Some((id, 0x4b6)));
+            // Removal publishes REMOVED before draining the operation mutex.
+            // Retain the driver base and both leases until explicit cleanup.
+            gpu::nv_rs_gpu_mark_removed(a);
+            assert!(provider.state(id).is_err());
+            assert!(provider.thread_gpu(id).is_err());
+            assert!(provider.journal(id, 0x53d).is_err());
+            assert_eq!(journal.get(), Some((id, 0x4b6)));
+        }).unwrap();
+        drop(entry);
+        drop(registry);
+        drop(gb);
+        drop(ga);
+        remove(a, pa);
+        remove(b, pb);
+        drop(la);
+        drop(lb);
+        assert_eq!(ca.destroyed.load(Ordering::Acquire), 1);
+        assert_eq!(cb.destroyed.load(Ordering::Acquire), 1);
     }
     teardown();
 }

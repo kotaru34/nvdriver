@@ -450,6 +450,85 @@ impl View<'_> {
     }
 }
 
+/// Canonical timeout metadata from the actual installed software graph, not
+/// from the PCI minor, BOOT ID, or a duplicate cache. The journal remains a
+/// mandatory same-owner service; this adapter does not invent a journal.
+pub struct TimeoutGpuView<'a, 'v, J> {
+    view: &'a mut View<'v>,
+    journal: J,
+}
+
+impl<'v> View<'v> {
+    /// Bind while the caller retains this exact GPU operation guard. The
+    /// callback must route to the actual same-owner journal without recursively
+    /// entering the software graph. No engine readiness or IRQ lease follows.
+    pub fn timeout_gpu_provider<J>(
+        &mut self,
+        journal: J,
+    ) -> Result<TimeoutGpuView<'_, 'v, J>, NvStatus>
+    where
+        J: FnMut(GpuId, u32) -> Result<(), NvStatus>,
+    {
+        let gpu = self.timeout_key();
+        let mut provider = TimeoutGpuView { view: self, journal };
+        provider.validate(gpu)?;
+        Ok(provider)
+    }
+}
+
+impl<J> TimeoutGpuView<'_, '_, J> {
+    fn validate(&mut self, gpu: GpuId) -> Result<(), NvStatus> {
+        use crate::timeout_runtime::Error;
+        use nv_rs_core::gpu::timeout::INVALID_STATE;
+        if gpu != self.view.timeout_key() {
+            return Err(INVALID_STATE);
+        }
+        let data_gpu = self.view.record.bind(self.view.identity)
+            .with_data(self.view.parent, |data| data.gpu)
+            .map_err(|error| match error {
+                Error::Identity(status) | Error::Service(status) => status,
+                _ => INVALID_STATE,
+            })?;
+        if data_gpu != Some(gpu) {
+            return Err(INVALID_STATE);
+        }
+        Ok(())
+    }
+}
+
+impl<J: FnMut(GpuId, u32) -> Result<(), NvStatus>> crate::scheduling::TimeoutGpu
+    for TimeoutGpuView<'_, '_, J>
+{
+    fn state(&mut self, gpu: GpuId) -> Result<nv_rs_core::gpu::timeout::GpuState, NvStatus> {
+        self.validate(gpu)?;
+        self.view.parent.timeout_gpu_state()
+            .map_err(|_| nv_rs_core::gpu::timeout::INVALID_STATE)
+    }
+
+    fn thread_gpu(&mut self, gpu: GpuId) -> Result<nv_rs_core::gpu::thread_timeout::Gpu, NvStatus> {
+        use nv_rs_core::gpu::timeout::INVALID_STATE;
+        self.validate(gpu)?;
+        let fields = self.view.parent.timeout_fields().map_err(|_| INVALID_STATE)?;
+        let state = self.view.parent.timeout_gpu_state().map_err(|_| INVALID_STATE)?;
+        if fields.instance >= 32 {
+            return Err(INVALID_STATE);
+        }
+        Ok(nv_rs_core::gpu::thread_timeout::Gpu {
+            id: gpu,
+            instance: fields.instance,
+            attached_915: state.attached_915,
+            // The thread-node predicate consumes byte918; timeoutCheck itself
+            // still consumes the full word through state().
+            reset_918: state.reset_918 as u8,
+        })
+    }
+
+    fn journal(&mut self, gpu: GpuId, source_line: u32) -> Result<(), NvStatus> {
+        self.validate(gpu)?;
+        (self.journal)(gpu, source_line)
+    }
+}
+
 /// Scoped access rejects removal/partial graphs. Neither parent, record nor
 /// identity can escape this higher-ranked callback or outlive its actual lease.
 /// # Safety
