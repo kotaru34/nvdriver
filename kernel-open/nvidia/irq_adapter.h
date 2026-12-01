@@ -38,6 +38,23 @@ int nv_rs_irq_register_cold_pci(struct nv_rs_pci *pci, unsigned int msi_config,
                                unsigned int admitted_msix_vectors, bool msi_capable,
                                bool legacy_irq_present, struct nv_rs_irq **out);
 int nv_rs_irq_bind(struct nv_rs_irq *, const struct nv_rs_irq_ops *, void *context);
+/* Checked process-context transitions for a retained registration. The caller
+ * owns the exact PCI lease, registration lifetime, and stable callback context.
+ * The tuple is a borrowed identity check, NOT a refcount or generation token.
+ * Serialize close against all callers; never hold a lock required by callbacks
+ * across arm/quiesce/close. Callback code and state must survive any failure.
+ * No rebinding to a foreign context, even after quiesce. */
+struct nv_rs_irq_binding {
+    struct nv_rs_pci *pci;
+    const struct nv_rs_irq_ops *ops;
+    void *context;
+};
+int nv_rs_irq_bind_owned(struct nv_rs_irq *irq, const struct nv_rs_irq_binding *binding);
+int nv_rs_irq_arm_owned(struct nv_rs_irq *irq, const struct nv_rs_irq_binding *binding);
+int nv_rs_irq_quiesce_owned(struct nv_rs_irq *irq, const struct nv_rs_irq_binding *binding);
+/* Exclusive owning slot; on success only, free registration and clear slot.
+ * Failure leaves the exact pointer and all required leases intact. */
+int nv_rs_irq_close_owned(struct nv_rs_irq **irq, const struct nv_rs_irq_binding *binding);
 #ifndef NV_RS_IRQ_HOST_FIXTURE
 int nv_rs_irq_cold_capabilities(struct nv_rs_pci *pci, bool query_msix,
                                 unsigned int *msix_vectors, bool *msi_capable,

@@ -224,6 +224,62 @@ int nv_rs_irq_bind(struct nv_rs_irq *owner, const struct nv_rs_irq_ops *ops, voi
     return error;
 }
 
+/* Called under transition, never from IRQ context. Compare callbacks
+ * individually: the caller's table need not have the same address. */
+static bool valid_binding(const struct nv_rs_irq_binding *binding)
+{
+    return binding && binding->pci &&
+           valid_callbacks(binding->ops, binding->context);
+}
+
+static bool same_callbacks(const struct nv_rs_irq_ops *a,
+                           const struct nv_rs_irq_ops *b)
+{
+    return a->mask == b->mask && a->unmask == b->unmask &&
+           a->top == b->top && a->thread == b->thread;
+}
+
+static int check_binding_locked(const struct nv_rs_irq *owner,
+                                const struct nv_rs_irq_binding *binding)
+{
+    if (!valid_binding(binding))
+        return -EINVAL;
+    if (owner->pci != binding->pci)
+        return -EXDEV;
+    if (!owner->context)
+        return -EOPNOTSUPP;
+    if (owner->context != binding->context ||
+        !same_callbacks(&owner->ops, binding->ops))
+        return -EPERM;
+    return 0;
+}
+
+int nv_rs_irq_bind_owned(struct nv_rs_irq *owner,
+                         const struct nv_rs_irq_binding *binding)
+{
+    int error;
+
+    if (!owner || !valid_binding(binding))
+        return -EINVAL;
+    mutex_lock(&owner->transition);
+    if (owner->pci != binding->pci)
+        error = -EXDEV;
+    else if (nv_rs_pci_is_removed(owner->pci))
+        error = -ENODEV;
+    else if (owner->context)
+        /* Same exact binding is idempotent; never remask an armed owner. */
+        error = check_binding_locked(owner, binding);
+    else {
+        error = binding->ops->mask(binding->context);
+        if (!error) {
+            owner->ops = *binding->ops;
+            owner->context = binding->context;
+        }
+    }
+    mutex_unlock(&owner->transition);
+    return error;
+}
+
 #ifndef NV_RS_IRQ_HOST_FIXTURE
 int nv_rs_irq_cold_capabilities(struct nv_rs_pci *pci, bool query_msix,
                                 unsigned int *msix_vectors,
@@ -252,12 +308,34 @@ void nv_rs_irq_msix_boot_timeout(struct nv_rs_pci *pci, u8 progress)
 }
 #endif
 
-int nv_rs_irq_arm(struct nv_rs_irq *owner)
+/* After a verified source mask (or removed PCI), stop admission and join
+ * both hardirq and threaded handlers, including shared INTx. No deferred
+ * work outside Linux IRQ dispatch is covered by this join. */
+static void drain_lines_locked(struct nv_rs_irq *owner)
+{
+    unsigned int i;
+
+    WRITE_ONCE(owner->armed, false);
+    if (owner->lines_enabled) {
+        for (i = 0; i < owner->count; i++)
+            disable_irq(owner->vectors[i].linux_irq);
+        owner->lines_enabled = false;
+    }
+    for (i = 0; i < owner->count; i++)
+        synchronize_irq(owner->vectors[i].linux_irq);
+}
+
+static int arm_internal(struct nv_rs_irq *owner,
+                        const struct nv_rs_irq_binding *binding)
 {
     unsigned int i;
     int error = 0;
     if (!owner) return -EINVAL;
     mutex_lock(&owner->transition);
+    if (binding) {
+        error = check_binding_locked(owner, binding);
+        if (error) goto done;
+    }
     if (owner->armed) { error = -EBUSY; goto done; }
     if (!owner->context) { error = -EOPNOTSUPP; goto done; }
     if (nv_rs_pci_is_removed(owner->pci)) { error = -ENODEV; goto done; }
@@ -274,41 +352,59 @@ int nv_rs_irq_arm(struct nv_rs_irq *owner)
             /* Hardware may still interrupt: retain enabled live handlers. */
             error = mask_error; goto done;
         }
-        WRITE_ONCE(owner->armed, false);
-        if (owner->lines_enabled) {
-            for (i = 0; i < owner->count; i++) disable_irq(owner->vectors[i].linux_irq);
-            owner->lines_enabled = false;
-        }
+        drain_lines_locked(owner);
     }
+done:
+    mutex_unlock(&owner->transition);
+    return error;
+}
+int nv_rs_irq_arm(struct nv_rs_irq *owner)
+{
+    return arm_internal(owner, NULL);
+}
+int nv_rs_irq_arm_owned(struct nv_rs_irq *owner,
+                        const struct nv_rs_irq_binding *binding)
+{
+    if (!valid_binding(binding)) return -EINVAL;
+    return arm_internal(owner, binding);
+}
+
+static int quiesce_internal(struct nv_rs_irq *owner,
+                            const struct nv_rs_irq_binding *binding)
+{
+    int error = 0;
+    if (!owner) return -EINVAL;
+    mutex_lock(&owner->transition);
+    if (binding) {
+        error = check_binding_locked(owner, binding);
+        if (error) goto done;
+    }
+    if (owner->armed && !nv_rs_pci_is_removed(owner->pci)) {
+        error = owner->ops.mask(owner->context);
+        if (error) goto done;
+    }
+    drain_lines_locked(owner);
 done:
     mutex_unlock(&owner->transition);
     return error;
 }
 int nv_rs_irq_quiesce(struct nv_rs_irq *owner)
 {
-    unsigned int i;
-    int error = 0;
-    if (!owner) return -EINVAL;
-    mutex_lock(&owner->transition);
-    if (owner->armed && !nv_rs_pci_is_removed(owner->pci)) {
-        error = owner->ops.mask(owner->context);
-        if (error) goto done;
-    }
-    WRITE_ONCE(owner->armed, false);
-    if (owner->lines_enabled) {
-        for (i = 0; i < owner->count; i++) disable_irq(owner->vectors[i].linux_irq);
-        owner->lines_enabled = false;
-    }
-    for (i = 0; i < owner->count; i++) synchronize_irq(owner->vectors[i].linux_irq);
-done:
-    mutex_unlock(&owner->transition);
-    return error;
+    return quiesce_internal(owner, NULL);
 }
-int nv_rs_irq_close(struct nv_rs_irq *owner)
+int nv_rs_irq_quiesce_owned(struct nv_rs_irq *owner,
+                            const struct nv_rs_irq_binding *binding)
 {
-    int error;
-    if (!owner) return -EINVAL;
-    error = nv_rs_irq_quiesce(owner);
+    if (!valid_binding(binding)) return -EINVAL;
+    return quiesce_internal(owner, binding);
+}
+
+/* Caller exclusively owns the registration lifetime across quiesce and free;
+ * transition alone cannot protect a raw pointer against concurrent close. */
+static int close_internal(struct nv_rs_irq *owner,
+                          const struct nv_rs_irq_binding *binding)
+{
+    int error = quiesce_internal(owner, binding);
     if (error) return error;
     nv_rs_irq_free_handlers(owner);
     pci_free_irq_vectors(owner->pdev);
@@ -316,6 +412,22 @@ int nv_rs_irq_close(struct nv_rs_irq *owner)
     kfree(owner);
     module_put(THIS_MODULE);
     return 0;
+}
+int nv_rs_irq_close(struct nv_rs_irq *owner)
+{
+    return close_internal(owner, NULL);
+}
+int nv_rs_irq_close_owned(struct nv_rs_irq **slot,
+                          const struct nv_rs_irq_binding *binding)
+{
+    int error;
+
+    if (!slot || !*slot || !valid_binding(binding))
+        return -EINVAL;
+    error = close_internal(*slot, binding);
+    if (!error)
+        *slot = NULL;
+    return error;
 }
 unsigned int nv_rs_irq_vectors(const struct nv_rs_irq *owner) { return owner ? owner->count : 0; }
 unsigned int nv_rs_irq_mode(const struct nv_rs_irq *owner) { return owner ? owner->mode : 0; }

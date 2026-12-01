@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C050 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C051 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,11 +30,13 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C050: [checkpoint](checkpoints/C050.md), [runtime/IRQ admission audit](UVM-01-RUNTIME-IRQ-ADMISSION.md). Operator C049 production module gate 11/11 PASS, largest stack 1000/1024; IBT gate inactive. Two C049 host results not included, remain unaccepted. Static audit of current GV100 teardown boundary, foreign IRQ bind and quiesce failure. Documentation only; no hardware action. Next checked IRQ ownership/transition fixtures after host evidence.
+C051: [checkpoint](checkpoints/C051.md), [checked IRQ owner](UVM-01-CHECKED-IRQ-OWNER.md). Exact C049 2/2 host PASS (13 filtered each). Actual C IRQ checked transitions and explicit close slot, common successful arm rollback joins shared INTx too; 5 new fixture groups + 20 affected legacy cases pending, production compile pending. No new live caller or hardware action.
 
-C049: [checkpoint](checkpoints/C049.md). Actual C048 0/2 PASS: first test compared inactive original PBDMA scratch lanes as if count-valid; second blocked by poisoned fixture mutex. Corrected host oracle contract, plus strict 100-byte retained-vs-fresh Rust comparison and explicit CE2 inactive-lane check. No production changes. Both host test results pending; production module gate reported PASS in C050 (context attribution).
+C050: [checkpoint](checkpoints/C050.md), [runtime/IRQ admission audit](UVM-01-RUNTIME-IRQ-ADMISSION.md). Operator C049 production module gate 11/11 PASS, largest stack 1000/1024; IBT gate inactive. Two C049 host results subsequently accepted C051. Static audit of current GV100 teardown boundary, foreign IRQ bind and quiesce failure. Documentation only; no hardware action. Next checked IRQ ownership/transition fixtures after host evidence.
 
-C048: [checkpoint](checkpoints/C048.md), [retained FIFO topology](UVM-01-RETAINED-TOPOLOGY.md). Actual C047 1/1 PASS, 11 filtered. Actual FIFO stage now uses one retained GPU-owned cache, scoped reentrancy gate and fresh early-stage epoch, no stale publication. Two targeted host tests failed/blocked at C048; corrected test contract pending C049. Changed production compile/codegen pending. NVDEC temporary path unchanged; no live UVM use or GPU action.
+C049: [checkpoint](checkpoints/C049.md). Actual C048 0/2 PASS: first test compared inactive original PBDMA scratch lanes as if count-valid; second blocked by poisoned fixture mutex. Corrected host oracle contract, plus strict 100-byte retained-vs-fresh Rust comparison and explicit CE2 inactive-lane check. No production changes. Both host tests accepted C051; production module gate reported PASS in C050 (context attribution).
+
+C048: [checkpoint](checkpoints/C048.md), [retained FIFO topology](UVM-01-RETAINED-TOPOLOGY.md). Actual C047 1/1 PASS, 11 filtered. Actual FIFO stage now uses one retained GPU-owned cache, scoped reentrancy gate and fresh early-stage epoch, no stale publication. Two targeted host tests failed/blocked at C048; corrected C049 contract accepted C051. Changed production module gate reported PASS C050. NVDEC temporary path unchanged; no live UVM use or GPU action.
 
 C047: [checkpoint](checkpoints/C047.md), [canonical runtime timeout owner and IRQ audit](UVM-01-RUNTIME-TIMEOUT-OWNER.md). Actual C046 3/3 PASS. Scoped installed View-backed TimeoutGpu, mandatory real journal service; one new host test accepted C048. At C047 temporary bring-up cache was not a retained runtime cache; raw IRQ callback alias and parked rm_api join require separate design. No live caller or GPU action.
 
