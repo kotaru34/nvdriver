@@ -2,7 +2,7 @@
 //! Preparation is real DMA allocation, not fault-producer or IRQ activation.
 use crate::{
     dma::LinuxDma,
-    fault_ring::{self, FaultRegisters, LinuxFaultRing},
+    fault_ring::{self, FaultReadRegisters, FaultRegisters, LinuxFaultRing},
     gpu::GpuLease,
 };
 use core::{
@@ -23,7 +23,7 @@ struct Storage<R> {
 }
 use nv_rs_abi::NvStatus;
 use nv_rs_core::mmu::{
-    fault_ring::{Backing, Packet},
+    fault_ring::{Backing, FaultPointers, Packet},
     fault_setup::{DefaultSize, SizePolicy},
 };
 
@@ -376,5 +376,15 @@ impl<R: FaultRegisters> Backing for FaultOwner<R> {
     }
     fn publish_get(&mut self, index: u32) -> Result<(), NvStatus> {
         self.live_backing()?.publish_get(index)
+    }
+}
+
+impl<R: FaultReadRegisters> FaultPointers for FaultOwner<R> {
+    fn read_hw_get(&mut self) -> Result<u32, NvStatus> {
+        self.live_backing()?.read_hw_get()
+    }
+
+    fn read_hw_put(&mut self) -> Result<u32, NvStatus> {
+        self.live_backing()?.read_hw_put()
     }
 }

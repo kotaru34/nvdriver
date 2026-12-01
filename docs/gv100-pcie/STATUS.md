@@ -1,6 +1,6 @@
 # GV100 PCIe fork — current checkpoint
 
-**Checkpoint C041 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
+**Checkpoint C042 — 2026-12-01.** Repository kotaru34/nvdriver; development branch gv100-pcie-support. Exact experimentally tested upstream base: 4472b75ccd698fb96b6a3077d283e5a18cd63610. C007 adds bridge instrumentation; C026 adds narrow early UVM channel-parameter validation (target compile/ABI PASS C027), not a managed-memory fix. C001 adds a source audit and offline trace tool; see [C001](checkpoints/C001.md) and [UVM-01 audit](UVM-01-AUDIT.md).
 
 ## Resume here (including fresh chats)
 
@@ -30,9 +30,11 @@ The physical GPU has recovered under stock 580.178.04 after a full VM Stop → S
 
 ## Next engineering task (UVM-01)
 
-C041: [checkpoint](checkpoints/C041.md), [fault counter and owner](UVM-01-FAULT-COUNTER.md). C040 original counter archive verified 1/1; exact wrap-generation semantics corroborated by public same-version source. Reused actual Ring epoch and added opt-in live pointer observation capability, three tests pending. C040 five Rust test results not reported. No real backing read provider or live integration, no hardware action.
+C042: [checkpoint](checkpoints/C042.md), [PF fault pointer provider](UVM-01-FAULT-POINTER-PROVIDER.md). C040 5/5 and C041 3/3 Rust PASS. Added read-side capability on existing Linux/GPU-retained fault owners, 20-bit decoded GET/PUT with state and range gates. Three new actual host integration tests pending. No live caller or GPU action.
 
-C040: [checkpoint](checkpoints/C040.md), [bounded group wait](UVM-01-GROUP-WAIT-LOOP.md). Actual C039 4/4 Rust and 1952/1952 original predicate cases PASS, cumulative original 2999. Staged bounded selected wait orchestration with terminal errors and exact timeout reread distinction; five new Rust tests pending. Counter helper archive accepted C041. No live provider or hardware action.
+C041: [checkpoint](checkpoints/C041.md), [fault counter and owner](UVM-01-FAULT-COUNTER.md). C040 original counter archive verified 1/1; exact wrap-generation semantics corroborated by public same-version source. Reused actual Ring epoch and added opt-in live pointer observation capability, three tests accepted C042; C040 five tests also accepted C042. No real backing read provider or live integration, no hardware action.
+
+C040: [checkpoint](checkpoints/C040.md), [bounded group wait](UVM-01-GROUP-WAIT-LOOP.md). Actual C039 4/4 Rust and 1952/1952 original predicate cases PASS, cumulative original 2999. Staged bounded selected wait orchestration with terminal errors and exact timeout reread distinction; five new Rust tests accepted C042. Counter helper archive accepted C041. No live provider or hardware action.
 
 C039: [checkpoint](checkpoints/C039.md), [group wait observations](UVM-01-GROUP-WAIT.md). Actual C038 retirement progress tests 3/3 PASS. Exact saved original selected PBDMA/engine predicates and fault sample order implemented in safe FIFO core. Four Rust tests and 512+1440 original predicate oracle accepted C040. No full wait/provider or live integration, no hardware action.
 

@@ -6,7 +6,7 @@ use core::mem::ManuallyDrop;
 use nv_rs_abi::NvStatus;
 use nv_rs_core::{
     dma::{Backend, BackendError, Backing as DmaBacking, DeviceMapping},
-    mmu::fault_ring::{Backing, Packet},
+    mmu::fault_ring::{Backing, FaultPointers, Packet},
 };
 
 const INVALID_STATE: NvStatus = NvStatus(0x40);
@@ -18,6 +18,12 @@ const INVALID_STATE: NvStatus = NvStatus(0x40);
 pub trait FaultRegisters {
     fn clear_nonreplayable_interrupt(&mut self) -> Result<(), NvStatus>;
     fn publish_get(&mut self, index: u32) -> Result<(), NvStatus>;
+}
+/// Optional read capability of the same retained register owner.
+/// No cached pointer fallback, default success or separate register lease.
+pub trait FaultReadRegisters: FaultRegisters {
+    fn read_get(&mut self) -> Result<u32, NvStatus>;
+    fn read_put(&mut self) -> Result<u32, NvStatus>;
 }
 /// Exact selected GV100 PF HAL: +0x2a8 is original040647's empty
 /// implementation, not an omitted source acknowledgement. +0x230 is040984.
@@ -53,6 +59,17 @@ impl<I: nv_rs_core::gpu::registers::RegisterIo> FaultRegisters for Gv100Register
     }
     fn publish_get(&mut self, index: u32) -> Result<(), NvStatus> {
         self.io.write32(self.get, index & 0x3fff_ffff)
+    }
+}
+impl<I: nv_rs_core::gpu::registers::RegisterIo> FaultReadRegisters for Gv100Registers<I> {
+    fn read_get(&mut self) -> Result<u32, NvStatus> {
+        // GV100 GET_PTR is bits 19:0; do not reuse the write-side mask.
+        self.io.read32(self.get).map(|raw| raw & 0x000f_ffff)
+    }
+
+    fn read_put(&mut self) -> Result<u32, NvStatus> {
+        let put = self.get.checked_add(4).ok_or(NvStatus::INVALID_ARGUMENT)?;
+        self.io.read32(put).map(|raw| raw & 0x000f_ffff)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,5 +339,36 @@ impl<R: FaultRegisters> Backing for LinuxFaultRing<R> {
             .as_mut()
             .ok_or(INVALID_STATE)?
             .publish_get(index)
+    }
+}
+
+impl<R: FaultReadRegisters> LinuxFaultRing<R> {
+    fn observation_registers(&mut self) -> Result<&mut R, NvStatus> {
+        if !self.active || self.closed || self.retiring
+            || self.backing.is_none() || self.mapping.is_none()
+        {
+            return Err(INVALID_STATE);
+        }
+        // The retained register owner enforces its own device/removal access
+        // rules; activation contract still requires actual serialization.
+        self.registers.as_mut().map(|r| &mut **r).ok_or(INVALID_STATE)
+    }
+}
+
+impl<R: FaultReadRegisters> FaultPointers for LinuxFaultRing<R> {
+    fn read_hw_get(&mut self) -> Result<u32, NvStatus> {
+        let value = self.observation_registers()?.read_get()?;
+        if value >= self.entries {
+            return Err(INVALID_STATE);
+        }
+        Ok(value)
+    }
+
+    fn read_hw_put(&mut self) -> Result<u32, NvStatus> {
+        let value = self.observation_registers()?.read_put()?;
+        if value >= self.entries {
+            return Err(INVALID_STATE);
+        }
+        Ok(value)
     }
 }
