@@ -82,6 +82,12 @@ def stream(model, index, barrier, cancel=False, max_tokens=768):
     prompt = ('Write a detailed technical explanation of packet switching, routing, '
               'TCP, congestion control, and Ethernet. Use numbered sections and examples. '
               f'Test identifier {index}.')
+    context = '\n'.join(
+        f'Example {n}: a router receives an Ethernet frame, examines the destination, '
+        'selects a route, and sends the packet to its next hop.'
+        for n in range(80)
+    )
+    prompt += '\nUse this context for your explanation:\n' + context
     body = {'model': model, 'messages': [{'role': 'user', 'content': prompt}],
             'max_tokens': max_tokens, 'stream': True}
     barrier.wait(timeout=15)
@@ -110,7 +116,7 @@ def stream(model, index, barrier, cancel=False, max_tokens=768):
     return {'chunks': count, 'timings': timings}
 
 
-def concurrent_gate(model, clock):
+def concurrent_gate(model, clock, observe=None):
     barrier = threading.Barrier(3)
     highest, max_leases, samples = 0, 0, []
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -125,6 +131,8 @@ def concurrent_gate(model, clock):
                     raise RuntimeError(f'Lease observed without verified active GPU: {s} {d}')
                 highest = max(highest, d['gpc_mhz'])
                 samples.append(d['gpc_mhz'])
+                if observe:
+                    observe()
             time.sleep(0.15)
         results = [f.result() for f in futures]
     if max_leases != 2 or not samples:

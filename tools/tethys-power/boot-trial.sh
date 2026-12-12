@@ -25,7 +25,8 @@ sudo modprobe nvidia_rs \
 sudo bash tools/bind_dev_nodes.sh --bind
 sudo python3 tools/tethys-power/rust_clock_backend.py prepare
 python3 tools/tethys-power/resident_test.py
-sudo python3 tools/tethys-power/install.py apply
+STAGE="/opt/nvdriver/tethys-power-$(git rev-parse HEAD)/$(uname -r)"
+sudo python3 tools/tethys-power/install.py apply --backup "$STAGE/userspace-backup"
 # Do not install an automatic restart loop during first hardware acceptance.
 for unit in ninfer-power-proxy.service ninfer-nvml-helper.service ninfer.service; do
     sudo install -d "/run/systemd/system/$unit.d"

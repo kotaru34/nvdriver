@@ -23,3 +23,7 @@ No automatic boot integration is installed by these trial scripts. Preserve the 
 Stop the proxy, helper and inference service. Restore userspace from the BACKUP path printed by install.py apply using sudo python3 tools/tethys-power/install.py restore --backup PATH. Restore the previous signed module printed by stage.sh to /lib/modules/$(uname -r)/updates/nvdriver/nvidia_rs.ko, run sudo depmod -a, then cold poweroff/start. The original stock NVIDIA configuration and its existing backup remain available. Do not force-remove a hung GPU module.
 
 The live acceptance includes concurrent SSE streams, cancellation and return to 135 MHz. Benchmark higher clocks only after this gate passes and with explicit hardware/thermal validation; never override the driver's voltage and safety clamps.
+
+The rollback.sh helper restores both saved userspace files and the previous signed upstream module for the next cold boot. It does not force-unload the active module.
+
+Optional post-acceptance tuning: sudo python3 tools/tethys-power/tune.py --max-ndiv 184. An explicit --allow-above-vbios is required for 190, 196, 200 or 204. By default the old target is restored; --apply-best keeps only the best successfully observed target until reboot. The sweep is a short acceptance benchmark, not a proof of long-term stability. It stops on driver clock capping, 74 C, excessive power or changed ECC counters; it never writes voltage, HBM, power-limit or raw hardware registers.

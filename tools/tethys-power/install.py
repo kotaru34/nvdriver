@@ -75,7 +75,7 @@ def desired(root, dropins):
         dropins / 'ninfer.service.d/zz-tethys-power-backend.conf':
             '[Service]\nExecStartPre=\nExecStartPre=+/usr/bin/python3 /opt/ninfer-power/rust_clock_backend.py prepare\n',
         dropins / 'ninfer-nvml-helper.service.d/zz-tethys-power-backend.conf':
-            '[Service]\nExecStopPost=\nExecStopPost=/usr/bin/python3 /opt/ninfer-power/rust_clock_backend.py reset\n',
+            '[Service]\nExecStopPost=\nExecStopPost=/usr/bin/python3 /opt/ninfer-power/rust_clock_backend.py reset\nReadWritePaths=-/sys/module/nvidia_rs/parameters/idle_pstate_override\n',
     }
 
 

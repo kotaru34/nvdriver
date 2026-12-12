@@ -14,8 +14,10 @@ sudo mokutil --test-key /root/nvdriver-mok/MOK.der
 sudo test ! -e "$STAGE/nvidia_rs.ko"
 sudo python3 tools/tethys-power/install.py check
 sudo python3 tools/tethys-power/test_integration.py /opt/ninfer-power
-cargo test -p nv-rs-core --lib gpu::pmu_pmgr::tests
-cargo test -p nv-rs-core --lib gpu::gv100_p0_boost::tests
+cargo test -p nv-rs-core --lib gpu::pmu_pmgr::tests 2>&1 | tee tethys-pmu-tests.log
+grep -q 'external_idle_policy_preserves_auto_and_forces_only_explicit_modes .* ok' tethys-pmu-tests.log
+cargo test -p nv-rs-core --lib gpu::gv100_p0_boost::tests 2>&1 | tee tethys-boost-tests.log
+grep -q 'gv100_gpc_telemetry_includes_135mhz_without_relaxing_other_domains .* ok' tethys-boost-tests.log
 nice -n 10 make modules 2>&1 | tee "tethys-power-build-$K.log"
 modinfo -F parm kernel-open/nvidia_rs.ko | grep '^idle_pstate_override:'
 sudo install -d -m 0755 "$STAGE"
@@ -27,7 +29,11 @@ test -n "$(modinfo -F signer "$STAGE/nvidia_rs.ko")"
 test "$(modinfo -F vermagic "$STAGE/nvidia_rs.ko" | cut -d' ' -f1)" = "$K"
 sudo install -m 0644 "$STAGE/nvidia_rs.ko" "$DEST.new"
 sudo mv -f "$DEST.new" "$DEST"
-sudo depmod -a "$K"
-test "$(modinfo -n nvidia_rs)" = "$DEST"
+if ! sudo depmod -a "$K" || ! test "$(modinfo -n nvidia_rs)" = "$DEST" || ! cmp -s "$STAGE/nvidia_rs.ko" "$DEST"; then
+    sudo install -m 0644 "$STAGE/previous.ko" "$DEST"
+    sudo depmod -a "$K"
+    echo 'Staging verification failed; previous module restored' >&2
+    exit 1
+fi
 sha256sum "$STAGE/nvidia_rs.ko" "$DEST" "$STAGE/previous.ko"
 printf 'STAGE PASS: %s\nROLLBACK MODULE: %s/previous.ko\n' "$REV" "$STAGE"
