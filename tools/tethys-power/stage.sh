@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build, test, sign and stage for the next cold boot. No unload/live replacement.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; printf "STAGE FAILED: line %s, exit %s, command: %s\n" "$LINENO" "$rc" "$BASH_COMMAND" >&2' ERR
 cd "$(git rev-parse --show-toplevel)"
 export PATH="$HOME/.cargo/bin:$PATH"
 K="$(uname -r)"
@@ -10,8 +11,22 @@ DEST="/lib/modules/$K/updates/nvdriver/nvidia_rs.ko"
 test -z "$(git status --porcelain --untracked-files=no)"
 test -f "$DEST"
 test -x "/lib/modules/$K/build/scripts/sign-file"
-sudo mokutil --test-key /root/nvdriver-mok/MOK.der
-sudo test ! -e "$STAGE/nvidia_rs.ko"
+# Older mokutil releases can report enrolled with a nonzero exit status.
+# Accept only the exact affirmative message, not a pending or blocked key.
+printf 'CHECK MOK enrollment\n'
+mok_rc=0
+mok_output="$(sudo env LC_ALL=C mokutil --test-key /root/nvdriver-mok/MOK.der 2>&1)" || mok_rc=$?
+printf '%s\nMOK exit status: %s\n' "$mok_output" "$mok_rc"
+if ! grep -Fxq '/root/nvdriver-mok/MOK.der is already enrolled' <<<"$mok_output"; then
+    echo 'MOK enrollment not confirmed; refusing to stage' >&2
+    exit 1
+fi
+printf 'CHECK stage destination: %s\n' "$STAGE"
+if sudo test -e "$STAGE/nvidia_rs.ko"; then
+    echo 'A staged module already exists; refusing to overwrite its rollback backup' >&2
+    exit 1
+fi
+printf 'CHECK userspace integration\n'
 sudo python3 tools/tethys-power/install.py check
 sudo python3 tools/tethys-power/test_integration.py /opt/ninfer-power
 cargo test -p nv-rs-core --lib gpu::pmu_pmgr::tests 2>&1 | tee tethys-pmu-tests.log
