@@ -12,7 +12,8 @@ test -f "$DEST"
 test -x "/lib/modules/$K/build/scripts/sign-file"
 sudo mokutil --test-key /root/nvdriver-mok/MOK.der
 sudo test ! -e "$STAGE/nvidia_rs.ko"
-python3 tools/tethys-power/install.py check
+sudo python3 tools/tethys-power/install.py check
+sudo python3 tools/tethys-power/test_integration.py /opt/ninfer-power
 cargo test -p nv-rs-core --lib gpu::pmu_pmgr::tests
 cargo test -p nv-rs-core --lib gpu::gv100_p0_boost::tests
 nice -n 10 make modules 2>&1 | tee "tethys-power-build-$K.log"

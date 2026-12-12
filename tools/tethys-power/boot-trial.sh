@@ -35,3 +35,4 @@ sudo systemctl daemon-reload
 sudo systemctl unmask --runtime ninfer-power-proxy.service ninfer-nvml-helper.service
 sudo systemctl start --no-block ninfer-power-proxy.service
 printf 'RESIDENT GATE PASS; starting NInfer for live acceptance\n'
+sudo python3 tools/tethys-power/acceptance.py | tee tethys-power-live-acceptance.json
