@@ -52,6 +52,17 @@ pub const HOT_GPC_NDIV: u16 = 160; // 1200.0 MHz (thermal step 2)
 pub const MIN_SAFE_GPC_NDIV: u16 = 74; // 555.0 MHz (boot)
 /// Lowest GV100 P8 idle GPC NAFLL NDIV (`18 * 7.5 MHz = 135.0 MHz`, stock V100 P8 floor).
 pub const MIN_IDLE_GPC_NDIV: u16 = 18;
+
+/// Decode a NAFLL frequency request for live telemetry. The GV100 GPC
+/// permits P8 down to NDIV 18; preserve the historical floor for other domains.
+pub fn decode_nafll_telemetry_khz(raw: u32, gv100_gpc: bool) -> Option<u32> {
+    if (raw >> 20) == 0xbad || raw == u32::MAX {
+        return None;
+    }
+    let ndiv = (raw >> 4) & 0x1ff;
+    let min = if gv100_gpc { u32::from(MIN_IDLE_GPC_NDIV) } else { 40 };
+    (min..=300).contains(&ndiv).then_some(ndiv * 7_500)
+}
 /// Default GV100 P8 idle GPC NAFLL NDIV when dynamic V/F is active (`40 * 7.5 MHz = 300.0 MHz`).
 pub const DEFAULT_IDLE_P8_GPC_NDIV: u16 = 40;
 /// Sentinel value for `v100_p0_gpc_ndiv` selecting the card's own VBIOS `VPSTATE` boost clock
@@ -1259,6 +1270,19 @@ mod tests {
 
     fn never_write(_: u16) -> bool {
         panic!("no clock write expected");
+    }
+
+    #[test]
+    fn gv100_gpc_telemetry_includes_135mhz_without_relaxing_other_domains() {
+        assert_eq!(decode_nafll_telemetry_khz(18 << 4, true), Some(135_000));
+        assert_eq!(decode_nafll_telemetry_khz(39 << 4, true), Some(292_500));
+        assert_eq!(decode_nafll_telemetry_khz(40 << 4, false), Some(300_000));
+        assert_eq!(decode_nafll_telemetry_khz(184 << 4, true), Some(1_380_000));
+        assert_eq!(decode_nafll_telemetry_khz(17 << 4, true), None);
+        assert_eq!(decode_nafll_telemetry_khz(18 << 4, false), None);
+        assert_eq!(decode_nafll_telemetry_khz(301 << 4, true), None);
+        assert_eq!(decode_nafll_telemetry_khz(0xbad0_0120, true), None);
+        assert_eq!(decode_nafll_telemetry_khz(u32::MAX, true), None);
     }
 
     #[test]

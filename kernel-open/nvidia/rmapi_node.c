@@ -1425,7 +1425,7 @@ static int nv_rs_proc_gpu_info_show(struct seq_file *m, void *v)
 
 static const char *nv_rs_idle_pstate_mode_str(int mode)
 {
-    if (!nv_rs_idle_pstate())
+    if (!nv_rs_idle_pstate() && !nv_rs_idle_pstate_override())
         return "disabled";
     return mode == 1 ? "low-power" : "active";
 }
@@ -1442,6 +1442,7 @@ static int nv_rs_proc_gpu_power_show(struct seq_file *m, void *v)
     seq_puts(m, "Runtime D3 status:          Not supported\n");
     seq_puts(m, "Video Memory:               Active\n");
     seq_printf(m, "Idle P-State Governor:      %s\n", nv_rs_idle_pstate_mode_str(mode));
+    seq_printf(m, "Idle P-State Override:      %u\n", nv_rs_idle_pstate_override());
     seq_printf(m, "Idle P-State Transitions:   %lld\n", (long long)transitions);
     seq_printf(m, "Idle P-State Total Seconds: %lld\n", (long long)idle_secs);
     if (cap_mw > 0)

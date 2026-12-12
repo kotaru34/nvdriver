@@ -255,6 +255,24 @@ pub const fn idle_target_volt_uv(target_ndiv: u16, vbios_min_uv: u32, vbios_max_
     }
 }
 
+/// External policy changes only governor inputs; all transitions still use the
+/// existing verified clock/rail callbacks. Force-idle is privileged and must
+/// only be used after the external scheduler has drained all GPU work.
+pub fn idle_policy_inputs(
+    policy: u32,
+    enabled: bool,
+    delay_secs: u32,
+    gpu_util_pct: u32,
+    activity_seen: bool,
+) -> (bool, u32, u32, bool) {
+    match policy {
+        0 => (enabled, delay_secs, gpu_util_pct, activity_seen),
+        2 => (true, 1, 0, false),
+        // Explicit active and invalid values: never enter low power.
+        _ => (false, delay_secs, gpu_util_pct, activity_seen),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IdlePstateGovernor {
     mode: IdlePstateMode,
@@ -786,6 +804,35 @@ mod tests {
                 (IdlePstateMode::LowPower, 74),
                 (IdlePstateMode::LowPower, 100)
             ]
+        );
+    }
+
+    #[test]
+    fn external_idle_policy_preserves_auto_and_forces_only_explicit_modes() {
+        assert_eq!(idle_policy_inputs(0, true, 5, 23, true), (true, 5, 23, true));
+        assert_eq!(idle_policy_inputs(1, true, 5, 0, false), (false, 5, 0, false));
+        assert_eq!(idle_policy_inputs(2, false, 5, 100, true), (true, 1, 0, false));
+        assert_eq!(idle_policy_inputs(9, true, 5, 0, false), (false, 5, 0, false));
+        let mut gov = IdlePstateGovernor::new();
+        let (e, d, u, a) = idle_policy_inputs(2, true, 5, 100, true);
+        assert_eq!(
+            gov.tick_with_clock(e, d, u, a, 18, 184, |_, _| false),
+            None
+        );
+        assert_eq!(gov.mode(), IdlePstateMode::Active);
+        assert_eq!(
+            gov.tick_with_clock(e, d, u, a, 18, 184, |_, n| n == 18),
+            Some(IdlePstateMode::LowPower)
+        );
+        let (e, d, u, a) = idle_policy_inputs(1, true, 5, 0, false);
+        assert_eq!(
+            gov.tick_with_clock(e, d, u, a, 18, 184, |_, _| false),
+            None
+        );
+        assert_eq!(gov.mode(), IdlePstateMode::LowPower);
+        assert_eq!(
+            gov.tick_with_clock(e, d, u, a, 18, 184, |_, n| n == 184),
+            Some(IdlePstateMode::Active)
         );
     }
 

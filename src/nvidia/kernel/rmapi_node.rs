@@ -2466,17 +2466,12 @@ pub(crate) unsafe fn update_live_telemetry(
         } else {
             f.temp_celsius = 0;
         }
+        let gv100 = f.boot0 == nv_rs_core::gpu::gv100_p0_boost::BOOT0_GV100;
         let read_nafll_khz = |reg: u64| -> Option<u32> {
-            let v = rd(reg);
-            if (v >> 20) == 0xbad || v == u32::MAX {
-                return None;
-            }
-            let ndiv = (v >> 4) & 0x1ff;
-            if (40..=300).contains(&ndiv) {
-                Some(ndiv * 7_500)
-            } else {
-                None
-            }
+            nv_rs_core::gpu::gv100_p0_boost::decode_nafll_telemetry_khz(
+                rd(reg),
+                gv100 && reg == 0x13_2a58,
+            )
         };
         if let Some(khz) = read_nafll_khz(0x13_2a58) {
             f.live_gpc_khz = khz;

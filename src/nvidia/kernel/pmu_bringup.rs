@@ -110,6 +110,7 @@ unsafe extern "C" {
     fn nv_rs_v100_p0_volt_uv() -> u32;
     fn nv_rs_v100_pmu_volt() -> bool;
     fn nv_rs_idle_pstate() -> bool;
+    fn nv_rs_idle_pstate_override() -> u32;
     fn nv_rs_idle_pstate_delay_s() -> u32;
     fn nv_rs_idle_pstate_gpc_khz() -> u32;
     fn nv_rs_idle_pcie_gen() -> bool;
@@ -3510,11 +3511,19 @@ fn run_runtime_engines(
                                         let mut idle_applied: Option<(pmu_pmgr::IdlePstateMode, u16, u32)> = None;
                                         let mut idle_failed = false;
                                         let mut idle_state_copy = p0_restore;
+                                        let (idle_enabled, idle_delay, idle_util, idle_activity) =
+                                            pmu_pmgr::idle_policy_inputs(
+                                                unsafe { nv_rs_idle_pstate_override() },
+                                                unsafe { nv_rs_idle_pstate() },
+                                                unsafe { nv_rs_idle_pstate_delay_s() },
+                                                util_pct,
+                                                activity_seen || tick_aux.wake_pending,
+                                            );
                                         let _ = idle_gov.tick_tracking_live_ndiv(
-                                            unsafe { nv_rs_idle_pstate() },
-                                            unsafe { nv_rs_idle_pstate_delay_s() },
-                                            util_pct,
-                                            activity_seen || tick_aux.wake_pending,
+                                            idle_enabled,
+                                            idle_delay,
+                                            idle_util,
+                                            idle_activity,
                                             idle_ndiv,
                                             active_ndiv,
                                             p0_restore.as_mut().map(|st| &mut st.cur_gpc_ndiv),

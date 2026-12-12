@@ -565,6 +565,11 @@ static bool idle_pstate = true;
 module_param(idle_pstate, bool, 0644);
 MODULE_PARM_DESC(idle_pstate, "Built-in headless idle P-state power governor (default 1; steps GPC & LOGIC rail to P8 low-power idle after idle_pstate_delay_s and wakes immediately on activity, #169/#397)");
 bool nv_rs_idle_pstate(void) { return READ_ONCE(idle_pstate); }
+/* Root-only policy override for external inference lease controllers. */
+static unsigned int idle_pstate_override;
+module_param(idle_pstate_override, uint, 0644);
+MODULE_PARM_DESC(idle_pstate_override, "GV100 idle policy: 0=automatic, 1=force active, 2=force low-power (only after workload drained); invalid values force active");
+u32 nv_rs_idle_pstate_override(void) { return READ_ONCE(idle_pstate_override); }
 static unsigned int idle_pstate_delay_s = 5;
 module_param(idle_pstate_delay_s, uint, 0644);
 MODULE_PARM_DESC(idle_pstate_delay_s, "Consecutive idle seconds before idle_pstate steps down clocks (default 5, #169)");
