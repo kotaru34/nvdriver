@@ -27,3 +27,11 @@ The live acceptance includes concurrent SSE streams, cancellation and return to 
 The rollback.sh helper restores both saved userspace files and the previous signed upstream module for the next cold boot. It does not force-unload the active module.
 
 Optional post-acceptance tuning: sudo python3 tools/tethys-power/tune.py --max-ndiv 184. An explicit --allow-above-vbios is required for 190, 196, 200 or 204. By default the old target is restored; --apply-best keeps only the best successfully observed target until reboot. The sweep is a short acceptance benchmark, not a proof of long-term stability. It stops on driver clock capping, 74 C, excessive power or changed ECC counters; it never writes voltage, HBM, power-limit or raw hardware registers.
+
+## Accepted deployment (2026-12-13)
+
+Module revision 16068e732f9b127389f4f6cb6db61a5a31e54533, Ubuntu kernel 6.8.0-147-generic, single GV100 PCIe. User-confirmed resident CUDA Graph 3/3, concurrent/cancellation acceptance at 1380 MHz, two rounds at each target up to 1530 MHz, uncached parallel prefill/decode at 1530 MHz (2512 input tokens each, cache_n=0), P8 135 MHz at 26.8 W / 33 C, zero uncorrectable ECC observed. Short test, not long-term qualification.
+
+Run promote.sh as the normal user from the existing accepted worktree, preserving both acceptance JSON files. No module rebuild. Root-owned boot service checks the accepted kernel and module hash, loads at 1380 MHz, verifies it, then requests 1530 MHz via the live parameter. Fallback to 1380 MHz is verified; if neither clock is confirmed, the inference stack must not start. No automatic kernel-upgrade support; stage and qualify any new kernel separately. The live services are not restarted during promotion. Cold boot and run acceptance.py again to confirm persistence.
+
+To remove only boot integration, run sudo bash /var/backups/tethys-nvdriver-promotion-16068e732f9b127389f4f6cb6db61a5a31e54533/unpromote.sh. This stops the stack and restores the pre-promotion enable state but retains the accepted driver/helper. For a full upstream rollback, first unpromote, then run rollback.sh from the **module revision** 16068e7 (not the promotion commit), and cold boot. Never force-remove the module. Stock rollback remains separate.

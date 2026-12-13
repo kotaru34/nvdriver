@@ -1,0 +1,12 @@
+[Unit]
+Description=Tethys accepted GV100 driver and clock profile
+After=systemd-modules-load.service systemd-udev-trigger.service
+Before=ninfer.service ninfer-nvml-helper.service ninfer-power-proxy.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/tethys-nvdriver/boot-service.sh
+TimeoutStartSec=420
+# No ExecStop: do not unload a live GPU during service stop or shutdown.
+[Install]
+WantedBy=multi-user.target
