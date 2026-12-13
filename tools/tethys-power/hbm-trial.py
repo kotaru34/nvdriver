@@ -37,7 +37,20 @@ def gpu():
 def matches(sample,n):
     return abs(sample['mem_mhz']-mhz(n)) <= 1
 
+over_limit_since = None
+
 def health(sample,base,n):
+    global over_limit_since
+    now=time.monotonic()
+    if sample['watts']>=285:
+        raise RuntimeError(f'GPU instantaneous power guard: {sample}')
+    if sample['watts']>250:
+        if over_limit_since is None:
+            over_limit_since=now
+        elif now-over_limit_since>=3:
+            raise RuntimeError(f'GPU sustained power guard: {sample}')
+    else:
+        over_limit_since=None
     if not matches(sample,n):
         raise RuntimeError(f'HBM readback/backoff: expected {mhz(n)} MHz, got {sample}')
     if sample['sbe']!=base['sbe'] or sample['dbe']!=base['dbe']:
@@ -52,7 +65,11 @@ def stop_stack():
             raise RuntimeError(f'{u} still active')
     # No other CUDA client may be running. Do not rely only on a process list.
     for _ in range(20):
-        if gpu()['used_mib']<=256:
+        sample=gpu()
+        apps=subprocess.check_output(
+            ['nvidia-smi','-i','0','--query-compute-apps=pid','--format=csv,noheader,nounits'],
+            text=True,timeout=15).strip()
+        if sample['used_mib']<=256 and not apps:
             return
         time.sleep(1)
     raise RuntimeError('VRAM still allocated; refusing HBM clock change')
