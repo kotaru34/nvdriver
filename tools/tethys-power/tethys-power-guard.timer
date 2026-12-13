@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Tethys GPU fail-safe every 15 seconds
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=tethys-power-guard.service
+[Install]
+WantedBy=timers.target
