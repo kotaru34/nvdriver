@@ -47,14 +47,14 @@ Proxy dependencies start engine and helper. Do not start only ninfer.service.
 
 ## Maintenance (manual CUDA tests or NInfer upgrades)
 ```bash
-sudo systemctl stop tethys-power-guard.timer
-sudo systemctl stop tethys-power-guard.service
-# Perform maintenance; never run outside managed stack with watchdog on.
+sudo python3 /usr/local/libexec/tethys-nvdriver/power-guard.py --pause-minutes 30
+# Perform maintenance; finish before pause expires.
 sudo systemctl start ninfer-power-proxy.service
-sudo systemctl start tethys-power-guard.timer
+sudo python3 /usr/local/libexec/tethys-nvdriver/power-guard.py --resume
 ```
-Restart timer even if maintenance fails. If leaving inference off, restart
-timer alone so it can park the GPU. Never force P8 on live CUDA work.
+The timer stays enabled and resumes protection automatically when the pause
+expires (maximum 120 minutes, no pause survives reboot). If leaving inference
+off, resume protection without starting the proxy. Never force P8 on live CUDA work.
 
 ## Remove watchdog only
 ```bash

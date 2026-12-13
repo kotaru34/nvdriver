@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Independent fail-closed watchdog for the single dedicated Tethys GV100 VM."""
+import argparse
+import fcntl
 import json
 import logging
 import os
@@ -18,6 +20,8 @@ UNITS = ('ninfer-power-proxy.service', 'ninfer-nvml-helper.service', 'ninfer.ser
 DRIVER = 'tethys-nvdriver.service'
 STATE = Path('/run/tethys-power-guard/fault.json')
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+PAUSE = STATE.with_name('pause-until')
+LOCK = STATE.with_name('lock')
 START_GRACE = 240
 FAULT_GRACE = 15
 IDLE_GRACE = 120
@@ -129,9 +133,17 @@ def settle_offline(clock):
         time.sleep(2)
     raise RuntimeError('GPU still has a CUDA client or allocated VRAM; refusing forced P8')
 
-def main():
-    if os.geteuid()!=0:
-        raise RuntimeError('Root required')
+def check():
+    if PAUSE.exists():
+        try:
+            until=float(PAUSE.read_text())
+            if time.monotonic()<until:
+                return
+        except (OSError,ValueError):
+            pass
+        PAUSE.unlink(missing_ok=True)
+        clear_fault()
+        LOG.info('Maintenance pause expired; protection resumed')
     d=unit(DRIVER)['ActiveState']
     if d=='activating':
         clear_fault()
@@ -170,6 +182,28 @@ def main():
     if reason!='offline' or prior['policy']!=2 or prior['gpc_mhz']!=135:
         LOG.warning('FAILSAFE P8 VERIFIED: %s',actual)
     clear_fault()
+
+def main():
+    if os.geteuid()!=0:
+        raise RuntimeError('Root required')
+    p=argparse.ArgumentParser()
+    group=p.add_mutually_exclusive_group()
+    group.add_argument('--pause-minutes',type=int,choices=range(1,121),metavar='1..120')
+    group.add_argument('--resume',action='store_true')
+    args=p.parse_args()
+    STATE.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with LOCK.open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        if args.pause_minutes:
+            PAUSE.write_text(str(time.monotonic()+args.pause_minutes*60))
+            clear_fault()
+            print(f'Protection paused for {args.pause_minutes} minutes; auto-resume enabled')
+        elif args.resume:
+            PAUSE.unlink(missing_ok=True)
+            clear_fault()
+            print('Protection resumed; next timer tick will check GPU')
+        else:
+            check()
 
 if __name__=='__main__':
     logging.basicConfig(level=logging.INFO,format='%(levelname)s %(message)s')

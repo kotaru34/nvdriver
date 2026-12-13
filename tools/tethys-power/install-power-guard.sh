@@ -15,6 +15,7 @@ done
 test "$(cat /sys/module/nvidia_rs/parameters/v100_hbm_ndiv)" = 82
 test "$(cat /sys/module/nvidia_rs/parameters/v100_p0_gpc_ndiv)" = 204
 python3 -m py_compile "$T/power-guard.py"
+python3 "$T/test-power-guard.py"
 for path in "$D/power-guard.py" "$S/tethys-power-guard.service" "$S/tethys-power-guard.timer"; do
     if sudo test -e "$path"; then echo "Already exists: $path" >&2; exit 1; fi
 done
