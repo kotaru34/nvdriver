@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from transport_upgrade import patch_proxy_transport
 
 ROOT = Path('/opt/ninfer-power')
 DROPINS = Path('/etc/systemd/system')
@@ -38,6 +39,7 @@ def patch_proxy(source):
         source = once(source, old, new)
     elif source.count(new) != 1:
         raise ValueError('Unexpected lease acknowledgement timeout')
+    source = patch_proxy_transport(source)
     compile(source, 'power_proxy.py', 'exec')
     return source
 
@@ -160,3 +162,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
