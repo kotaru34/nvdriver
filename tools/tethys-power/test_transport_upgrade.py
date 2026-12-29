@@ -86,7 +86,8 @@ class ProxyTests(unittest.IsolatedAsyncioTestCase):
         await self.upstream.start_server()
         self.addAsyncCleanup(self.upstream.close)
         self.proxy = TestServer(proxy.make_app(str(self.upstream.make_url('')).rstrip('/'), self.sock))
-        await self.proxy.start_server(handler_cancellation=True)
+        # TestServer enables handler cancellation itself.
+        await self.proxy.start_server()
         self.addAsyncCleanup(self.proxy.close)
         self.client = ClientSession()
         self.addAsyncCleanup(self.client.close)
